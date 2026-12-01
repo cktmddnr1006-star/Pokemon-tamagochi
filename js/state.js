@@ -411,26 +411,43 @@
   function slotStart(slot) { return slot * GameData.RAID.SLOT_MS; }
 
   const raidPools = { 1: null, 3: null, 5: null };
+  /**
+   * 레이드 풀 — 종족값(bst)만으로 1·3·5성을 빈틈없이 나눈다.
+   *   14차 패치 — 1성도 전 세대 '종족값 480 미만' 전체로 확장.
+   *     · 1성: bst < 480            (602종 · 미진화·약체 포함 전부)
+   *     · 3성: 480 <= bst < 600     (363종)
+   *     · 5성: bst >= 600           (60종 · 전설·환상·600족)
+   *   → 세 풀을 합치면 도감 1,025종 전부가 빠짐없이, 겹치지도 않게 들어간다.
+   */
   function buildRaidPools() {
-    const p3 = [], p5 = [];
-    /* 5성 풀 — 전설 + 600족(최상급 진화)만. 6차 패치에서 난이도를 올리며 풀을 더 강하게 구성했다. */
+    const p1 = [], p3 = [], p5 = [];
     const min5 = (GameData.RAID && GameData.RAID.POOL_5_MIN_BST) || 600;
+    const min3 = (GameData.RAID && GameData.RAID.POOL_3_MIN_BST) || 480;
     for (let id = 1; id <= GameData.MAX_ID; id++) {
       const m = Data.mon(id);
       if (!m) continue;
-      if (m.legend && m.bst >= min5) p5.push(id);
-      else if (m.bst >= min5) p5.push(id);          // 600족(준전설급)
-      else if (m.bst >= 480) p3.push(id);
+      const bst = m.bst || 0;
+      if (bst >= min5) p5.push(id);        // 전설 · 환상 · 600족(준전설급)
+      else if (bst >= min3) p3.push(id);   // 480~599 — 대부분의 최종 진화형
+      else p1.push(id);                    // 480 미만 — 미진화·초반 포켓몬
     }
-    // 전설이 부족한 경우 대비: 5성 풀에 준전설 포함
+    // 전설이 부족한 도감이라면 5성 풀에 준전설을 보강한다 (1·3성과 겹치지 않게 p3 에서만)
     if (p5.length < 18) {
       for (const id of p3) if (Data.mon(id).bst >= 560 && !p5.includes(id)) p5.push(id);
     }
-    // 1성: 스타팅·최반 인기 미진화 풀 (없는 도감번호는 제외)
-    const p1 = GameData.RAID.POOL_1.filter((id) => !!Data.mon(id));
+    /* 도감에 종족값이 비어 있어 1성 풀이 텅 비는 경우에만 옛 1세대 46종(POOL_1)으로 대신한다 */
+    if (!p1.length) {
+      (GameData.RAID.POOL_1 || []).forEach((id) => { if (Data.mon(id) && p1.indexOf(id) < 0) p1.push(id); });
+    }
     raidPools[1] = p1.sort((a, b) => a - b);
     raidPools[3] = p3.sort((a, b) => a - b);
     raidPools[5] = p5.sort((a, b) => a - b);
+  }
+
+  /** 14차 패치 — 티어별 레이드 풀 사본 (테스트·안내용) */
+  function raidPoolsInfo() {
+    if (!raidPools[1] || !raidPools[3] || !raidPools[5]) buildRaidPools();
+    return { 1: raidPools[1].slice(), 3: raidPools[3].slice(), 5: raidPools[5].slice() };
   }
 
   function raidPlan(slot) {
@@ -551,7 +568,8 @@
         flags: { started: false, tutorial: 0 },
         /* 13차 패치 — ecoMode: 'basic' 기본 절전(기본값) / 'ultra' ❄️ 초절전 / 'off' 절전 끄기
            lowPower 는 9차의 옛 이름 — UI·예전 세이브와 맞추기 위해 계속 함께 기록한다(ecoMode !== 'off'). */
-        settings: { sound: true, particles: true, artMode: 'showdown', bgm: true, bgfx: false, ecoMode: 'basic', lowPower: true },
+        /* 14차 패치 — ecoBattleSfx: 절전(OLED) 화면·❄️ 초절전에서 전투 효과음도 낼지 (기본 OFF = BGM만) */
+        settings: { sound: true, particles: true, artMode: 'showdown', bgm: true, bgfx: false, ecoMode: 'basic', lowPower: true, ecoBattleSfx: false },
         mega: { date: '', uid: '' },
         ui: { boxSort: 'dex', boxView: 'big', dupCp: 3000 },
         boxFilter: '',
@@ -601,7 +619,7 @@
       this.s.bag = Object.assign({}, src.bag || {});
       this.s.raid = Object.assign({ freeSlot: null, passes: 0, passesByTier: { 1: 0, 3: 0, 5: 0 }, wins: 0, total: 0, reroll: null }, src.raid || {});
       this.s.flags = Object.assign({ started: false, tutorial: 0 }, src.flags || {});
-      this.s.settings = Object.assign({ sound: true, particles: true, artMode: 'showdown', bgm: true, bgfx: false, ecoMode: 'basic', lowPower: true }, src.settings || {});
+      this.s.settings = Object.assign({ sound: true, particles: true, artMode: 'showdown', bgm: true, bgfx: false, ecoMode: 'basic', lowPower: true, ecoBattleSfx: false }, src.settings || {});
       /* 13차 패치 — 예전 세이브 호환: ecoMode 가 없으면 lowPower 로부터 정한다.
          lowPower:true(9~12차 기본) → 'basic', lowPower:false → 'off', 모르는 값 → 'basic' */
       const srcSet = src.settings || {};
@@ -648,6 +666,17 @@
       this.s.settings.lowPower = m !== 'off';
       this.save();
       return m;
+    },
+    /* 14차 패치 — 설정 › '절전 모드 전투 효과음' (기본 OFF) */
+    ecoBattleSfx() {
+      const st = (this.s && this.s.settings) || {};
+      return st.ecoBattleSfx === true;
+    },
+    setEcoBattleSfx(on) {
+      if (!this.s.settings) this.s.settings = {};
+      this.s.settings.ecoBattleSfx = !!on;
+      this.save();
+      return this.s.settings.ecoBattleSfx;
     },
 
     /* ---- 세이브 코드 내보내기 / 불러오기 (iOS 사파리 ↔ 홈 화면 앱) ---- */
@@ -1172,7 +1201,7 @@
     },
 
     /* ---- 레이드 ---- */
-    raidSlot, raidPlan, raidBossLevel,
+    raidSlot, raidPlan, raidBossLevel, raidPools: raidPoolsInfo,
     /* ==================================================================
        6차 패치 — 티어별 레이드 패스 (1성 80 · 3성 300 · 5성 500)
          · 예전 단일 passes 카운터를 없애고 티어별로 분리해,

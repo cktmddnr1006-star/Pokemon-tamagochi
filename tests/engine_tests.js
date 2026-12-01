@@ -246,23 +246,45 @@
     const s5 = planA.entries.find(e => e.tier === 5);
     ok(!!s1 && !!s3 && !!s5, '1성·3성·5성 보스 모두 존재');
     ok(D.mon(s5.species).legend === 1 || D.mon(s5.species).bst >= 600, '5성 보스는 전설/600족', D.name(s5.species));
-    ok(!D.mon(s1.species).legend && D.mon(s1.species).bst < 480, '1성 보스는 초반 미진화 포켓몬', D.name(s1.species));
+    /* 14차 패치 — 1성은 '종족값 480 미만'이면 전부 (전설이라도 약체면 1성에 나온다) */
+    ok(D.mon(s1.species).bst < 480, '1성 보스는 종족값 480 미만', D.name(s1.species) + ' ' + D.mon(s1.species).bst);
     const seen = new Set();
-    let legendFail = 0, p1Bad = 0;
+    let p1Bad = 0, p3Bad = 0;
     for (let k = 1; k <= 60; k++) {
       const p = S.raidPlan(slot + k);
       const e5 = p.entries.find(e => e.tier === 5);
+      const e3 = p.entries.find(e => e.tier === 3);
       const e1 = p.entries.find(e => e.tier === 1);
-      if (!D.mon(e5.species).legend && D.mon(e5.species).bst < 600) legendFail++;
-      if (D.mon(e1.species).legend || D.mon(e1.species).bst >= 480) p1Bad++;
+      if (D.mon(e1.species).bst >= 480) p1Bad++;
+      if (D.mon(e3.species).bst < 480 || D.mon(e3.species).bst >= 600) p3Bad++;
       seen.add(p.entries.map(e => e.species).join(':'));
     }
     ok(seen.size > 40, '시간대마다 보스가 다양하게 바뀜', seen.size + '/60');
-    eq(legendFail, 0, '5성 보스 풀은 전설·600족으로 구성');
-    eq(p1Bad, 0, '1성 보스 풀은 미진화·일반 포켓몬으로 구성');
-    ok(GD.RAID.POOL_1.length >= 30, '1성 풀이 충분히 다양함', GD.RAID.POOL_1.length);
+    eq(p1Bad, 0, '1성 보스 풀은 종족값 480 미만 전체');
+    eq(p3Bad, 0, '3성 보스 풀은 480 이상 600 미만');
+    ok(GD.RAID.POOL_1.length >= 30, '1성 풀 폴백 목록도 충분히 다양함', GD.RAID.POOL_1.length);
     GD.RAID.POOL_1.forEach(id => { if (!D.mon(id)) ok(false, '1성 풀 도감번호 존재: ' + id); });
     ok(true, '1성 풀 도감번호 전부 유효');
+
+    /* 14차 패치 — 1성+3성+5성 = 도감 1,025종 전부 (겹침 없이) */
+    const pools = S.raidPools();
+    const inP1 = new Set(pools[1]), inP3 = new Set(pools[3]), inP5 = new Set(pools[5]);
+    let poolDup = 0, poolMiss = 0, poolWrong = 0;
+    for (let id = 1; id <= 1025; id++) {
+      const inCnt = (inP1.has(id) ? 1 : 0) + (inP3.has(id) ? 1 : 0) + (inP5.has(id) ? 1 : 0);
+      if (inCnt > 1) poolDup++;
+      if (inCnt === 0) poolMiss++;
+      const bst = D.mon(id) && D.mon(id).bst;
+      const want = bst >= 600 ? 5 : bst >= 480 ? 3 : 1;
+      const got = inP1.has(id) ? 1 : inP3.has(id) ? 3 : 5;
+      if (inCnt === 1 && got !== want) poolWrong++;
+    }
+    eq(poolDup, 0, '레이드 풀 티어 간 겹침 없음');
+    eq(poolMiss, 0, '레이드 풀에 빠진 포켓몬 없음 (도감 1,025종 전부)');
+    eq(poolWrong, 0, '종족값 경계(480·600)에 맞는 티어 배치');
+    eq(pools[1].length + pools[3].length + pools[5].length, 1025, '1+3+5성 = 1,025종');
+    note('레이드 풀 — 1성 ' + pools[1].length + ' · 3성 ' + pools[3].length + ' · 5성 ' + pools[5].length);
+    ok(pools[1].length > 500 && pools[3].length > 300 && pools[5].length > 40, '티어별 풀 규모', JSON.stringify([pools[1].length, pools[3].length, pools[5].length]));
     const bl = S.raidBossLevel(5, 30);
     ok(bl >= 38 && bl <= 85, '레이드 보스 레벨 스케일', bl);
     const bl1 = S.raidBossLevel(1, 5);
@@ -3755,7 +3777,7 @@
     /* ---------------- 놓아주기 경고 조건 (이로치/SSS · 전설/환상) ---------------- */
     group('12차 · 놓아주기 경고 조건');
     const shinyMon = mk(25, [10, 10, 10, 10, 10, 10]); shinyMon.shiny = true;
-    const sssMon = mk(25, [31, 31, 31, 31, 31, 31]);
+    const sssMon = mk(25, [31, 31, 31, 31, 31, 31]); sssMon.shiny = false;   // 난수로 이로치가 되면 판정 테스트가 흔들린다
     const plainMon = mk(25, [10, 10, 10, 10, 10, 10]);
     const legendMon = mk(150, [20, 20, 20, 20, 20, 20]);
     const mythMon = mk(151, [20, 20, 20, 20, 20, 20]);
@@ -3843,6 +3865,60 @@
     eq(S.s.pvp.battles, 0, '새 세이브의 대전 횟수 0');
     note('보상: 승리·패배 각 1,000코인 · 1% TSSR(' + TSSR4.join(',') + ')');
     }
+
+    /* ---------------- 14차 · 스피드 명중·회피 보정 ---------------- */
+    group('14차 · 스피드 명중·회피');
+    /* 곡선: (내-상대)/(내+상대) × 30, 한쪽당 ±10 상한 */
+    eq(B.speedAccBonus(100, 100), 0, '같은 스피드는 보정 0');
+    eq(B.speedAccBonus(200, 100), 10, '2배 빠르면 +10 (상한)');
+    eq(B.speedAccBonus(400, 100), 10, '4배 빨라도 +10 상한');
+    eq(B.speedAccBonus(100, 200), -10, '2배 느리면 -10 (하한)');
+    eq(B.speedAccBonus(100, 1000), -10, '10배 느려도 -10 하한');
+    ok(Math.abs(B.speedAccBonus(150, 100) - 6) < 1e-9, '1.5배 빠르면 +6', B.speedAccBonus(150, 100));
+    ok(Math.abs(B.speedAccBonus(125, 100) - 10 / 3) < 1e-9, '1.25배 빠르면 +3.33', B.speedAccBonus(125, 100));
+    ok(B.speedAccBonus(120, 100) > B.speedAccBonus(110, 100) && B.speedAccBonus(110, 100) > 0,
+      '빠를수록 보정이 커진다(단조 증가)');
+    ok(Math.abs(B.speedAccBonus(100, 200) + B.speedAccBonus(200, 100)) < 1e-9, '양쪽 보정은 정확히 대칭');
+
+    /* 실제 적중률 — 뮤츠(150) vs 코스모움(57) */
+    const fastC = B.makeCombatant(150, 50, { iv: [31, 31, 31, 31, 31, 31] });
+    const slowC = B.makeCombatant(790, 50, { iv: [0, 0, 0, 0, 0, 0] });
+    ok(fastC.stats.spe > slowC.stats.spe * 2, '테스트 개체 스피드 차이 2배 이상',
+      fastC.stats.spe + ' vs ' + slowC.stats.spe);
+    const acc75 = 21;                     // 힘껏치기 (명중 75)
+    eq(B.hitChanceOf(fastC, slowC, acc75), 95, '빠른 쪽 75%기 → 95%');
+    eq(B.hitChanceOf(slowC, fastC, acc75), 55, '느린 쪽 75%기 → 55%');
+    eq(B.hitChanceOf(fastC, fastC, acc75), 75, '같은 스피드면 기술 명중 그대로');
+    const sureMove = Object.keys(db.moves).find(k => db.moves[k].a >= 100 && db.moves[k].p > 0);
+    eq(B.hitChanceOf(slowC, fastC, +sureMove), 100, '필중기(명중 100)는 스피드와 무관하게 반드시 명중');
+    const lowAcc = Object.keys(db.moves).find(k => db.moves[k].a === 50 && db.moves[k].p > 0);
+    if (lowAcc) {
+      const h = B.hitChanceOf(slowC, fastC, +lowAcc);
+      ok(h >= 1 && h <= 99, '느린 쪽 50%기는 1~99% 안으로 보정', h);
+    } else ok(true, '명중 50 기술 없음 — 경계 확인 생략');
+    /* 보정이 실제 판정에 들어가는가 — 75%기를 400회씩 */
+    let fastMiss = 0, slowMiss = 0;
+    for (let i = 0; i < 400; i++) if (B.rolledMiss(fastC, slowC, acc75)) fastMiss++;
+    for (let i = 0; i < 400; i++) if (B.rolledMiss(slowC, fastC, acc75)) slowMiss++;
+    ok(fastMiss < slowMiss, '빠른 쪽이 덜 빗나간다', fastMiss + ' vs ' + slowMiss);
+    ok(fastMiss / 400 < 0.12 && slowMiss / 400 > 0.3, '체감 차이가 충분히 크다',
+      (fastMiss / 400).toFixed(2) + ' vs ' + (slowMiss / 400).toFixed(2));
+    /* 피해 계산에도 반영 — 필중기는 빗나가지 않는다 */
+    let sureMiss = 0;
+    for (let i = 0; i < 200; i++) if (B.damageOf(slowC, fastC, +sureMove).miss) sureMiss++;
+    eq(sureMiss, 0, '필중기는 damageOf 에서도 빗나가지 않는다');
+
+    /* 설정 › 절전 모드 전투 효과음 (기본 OFF · 예전 세이브 호환) */
+    group('14차 · 절전 모드 전투 효과음 설정');
+    eq(S.defaults().settings.ecoBattleSfx, false, '기본값 OFF (절전에서는 BGM만)');
+    const oldSave14 = S.defaults();
+    delete oldSave14.settings.ecoBattleSfx;
+    S._applySave(oldSave14);
+    eq(S.ecoBattleSfx(), false, '예전 세이브에도 OFF 로 채워진다');
+    eq(S.setEcoBattleSfx(true), true, '켜기 저장');
+    eq(S.ecoBattleSfx(), true, '켠 값이 유지된다');
+    eq(S.setEcoBattleSfx(false), false, '끄기 저장');
+    eq(S.ecoBattleSfx(), false, '끈 값이 유지된다');
 
     return R;
 

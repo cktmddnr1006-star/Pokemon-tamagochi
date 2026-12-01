@@ -640,6 +640,16 @@ body.saver-mode .particles,body.saver-mode .p-confetti{display:none!important}
 .search .ico{width:16px;height:16px;color:var(--ink-mute);flex:0 0 auto}
 .search input{flex:1;background:none;border:0;outline:none;color:var(--ink);font-size:13px;font-family:inherit;min-width:0}
 .search input::placeholder{color:var(--ink-mute)}
+/* 14차 패치 — 검색바 우측 지우기 × (터치 영역 30px) */
+.search-clear{flex:0 0 auto;width:30px;height:30px;margin:-4px -5px -4px 0;padding:0;border:0;border-radius:50%;
+  display:grid;place-items:center;background:rgba(255,255,255,.16);color:#e7ecff;
+  font-family:inherit;font-size:17px;font-weight:700;line-height:1;letter-spacing:0;cursor:pointer;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.search-clear:active{background:rgba(255,255,255,.3);color:#fff}
+.search-clear[hidden]{display:none}
+/* iOS 사파리의 기본 지우기(x)는 숨겨 커스텀 버튼과 겹치지 않게 */
+.search input[type="search"]::-webkit-search-cancel-button,
+.search input[type="search"]::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
 .gen-tabs{display:flex;gap:6px;overflow-x:auto;padding:9px 4px 2px;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 92%,transparent)}
 .gen-tabs::-webkit-scrollbar{display:none}
 .gen-tabs button{flex:0 0 auto;padding:6px 11px;border-radius:999px;font-size:11.5px;font-weight:800;

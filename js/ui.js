@@ -1061,7 +1061,9 @@
           <div class="sv-pet sleep" data-sleep="${sid}">${art}<span class="sv-zzz">z<small>z</small><i>Z</i></span></div>
           <div class="sv-name">💤 ${sleepName}가 새근새근 자고 있어요</div>
           <div class="sv-sleepbgm">${this.ultra ? '❄️ 초절전 — 연출·소리를 꺼습니다'
-            : (s.settings && s.settings.bgm === false) ? '배경음악 꺼짐' : '🎵 포근한 자장가가 흐릅니다'}</div>
+            : (s.settings && s.settings.bgm === false) ? '배경음악 꺼짐'
+            : (S().ecoBattleSfx && !S().ecoBattleSfx()) ? '🎵 포근한 자장가가 흐릅니다 · 전투음 꺼짐'
+            : '🎵 포근한 자장가가 흐릅니다'}</div>
           <div class="sv-stats">
             <div class="sv-cell"><b id="svRuns">0</b><span>도전</span></div>
             <div class="sv-cell"><b id="svWins">0</b><span>승리</span></div>
@@ -1371,6 +1373,8 @@
             </button>
           </div>
         </div>
+        <div class="set-row"><div><div class="sr-t">절전 모드 전투 효과음</div><div class="sr-d">절전 화면·❄️ 초절전에서도 공격·피격·포획 소리를 냅니다 · 끄면 BGM만</div></div>
+          <button class="switch ${s.settings.ecoBattleSfx === true ? 'on' : ''}" data-toggle="ecoBattleSfx"><i></i></button></div>
         <div class="set-row"><div><div class="sr-t">트레이너 닉네임</div><div class="sr-d">상단에 표시되는 이름</div></div>
           <button class="btn sm ghost" id="setNick">'${s.trainer.name || '트레이너'}' 수정</button></div>
         <div class="set-row"><div><div class="sr-t">야생 포획률 보너스</div><div class="sr-d">트레이너 레벨당 +0.2% · 최대 +10%</div></div>
@@ -1450,6 +1454,14 @@
         bgfxSw.classList.toggle('on', on);
         applyBgfx(on);
         toast(on ? '배경 애니메이션 켜짐 (발열 증가)' : '배경 애니메이션 꺼짐 (발열·배터리 절약)');
+      };
+      /* 14차 패치 — 절전 모드(절전 화면·❄️ 초절전) 전투 효과음 온오프 */
+      const ecoSfxSw = root.querySelector('[data-toggle="ecoBattleSfx"]');
+      if (ecoSfxSw) ecoSfxSw.onclick = () => {
+        const on = S().setEcoBattleSfx(!S().ecoBattleSfx());
+        ecoSfxSw.classList.toggle('on', on);
+        if (on && global.SFX) global.SFX.hit(1, false);   // 켠 순간 한 번 들려 준다
+        toast(on ? '절전 모드에서도 전투 효과음이 납니다' : '절전 모드에서는 배경음악(BGM)만 나옵니다', 'good', 2400);
       };
       /* 13차 패치 — 발열 · 절전 단계 (기본 절전 / ❄️ 초절전 / 끄기) */
       root.querySelectorAll('[data-eco]').forEach(btn => {

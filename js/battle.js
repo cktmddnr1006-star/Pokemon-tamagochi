@@ -87,6 +87,52 @@
     return true;
   }
 
+  /* ----------------------------------------------------------------------
+     14차 패치 — 스피드 기반 명중 · 회피 보정
+     · 스피드가 같은 두 포켓몬은 보정 0 — 예전과 똑같이 기술의 명중률 그대로 판정한다.
+     · 스피드 비율 차이 `rel = (내 스피드 - 상대 스피드) / (내 + 상대)` (-1 ~ +1) 에
+       SPEED_GAIN(30)을 곱해 **한쪽당 최대 ±10%p** 로 자른다.
+         · 1.25배 빠름 → rel 0.111 → +3.3
+         · 1.5배 빠름  → rel 0.200 → +6.0
+         · 2배 이상 빠름 → rel ≥ 0.333 → **+10 (상한)**
+     · 내 기술은 내 명중 보정(+10까지)과 상대의 회피 보정(내가 느리면 상대 회피 +) 을
+       함께 반영한다:  적중률 = 기술 명중 + 내 명중 보정 - 상대 회피 보정, 최종 1~99%.
+       → 스피드가 2배 이상 차이 나면 양쪽 합쳐 최대 20%p 만큼 판정이 기울지만,
+         각각의 보정은 요구대로 ±10 을 넘지 않는다.
+     · 명중 100(또는 null/undefined = 필중기)은 보정 없이 **반드시 명중**한다.
+     ---------------------------------------------------------------------- */
+  const SPEED_GAIN = 30;
+  const SPEED_SWING = 10;
+  function speedAccBonus(attSpe, defSpe) {
+    const a = Math.max(1, Number(attSpe) || 1);
+    const d = Math.max(1, Number(defSpe) || 1);
+    const rel = (a - d) / (a + d);
+    return clamp(SPEED_GAIN * rel, -SPEED_SWING, SPEED_SWING);
+  }
+  /** 기술 데이터로 바꾸기 — 도감번호 · 기술 객체 · 배틀 슬롯({id,pp,max}) 모두 받는다 */
+  function moveDataOf(move) {
+    if (!move) return null;
+    if (typeof move === 'number' || typeof move === 'string') return Data.move(move);
+    if (move.a !== undefined) return move;          // 이미 기술 데이터
+    return Data.move(move.id);                      // 배틀 슬롯
+  }
+  /** 기술의 실제 적중률(%) — 스피드 명중·회피 보정 반영 · 필중기는 100 */
+  function hitChanceOf(att, def, move) {
+    const m = moveDataOf(move);
+    const base = (m && m.a !== null && m.a !== undefined) ? m.a : 100;
+    if (!(base < 100)) return 100;                       // 필중 (명중 100 · null · undefined)
+    const acc = speedAccBonus(att && att.stats ? att.stats.spe : 0, def && def.stats ? def.stats.spe : 0);
+    const eva = speedAccBonus(def && def.stats ? def.stats.spe : 0, att && att.stats ? att.stats.spe : 0);
+    return clamp(base + acc - eva, 1, 99);
+  }
+  /** 명중 판정 — true 면 빗나감 */
+  function rolledMiss(att, def, move) {
+    const m = moveDataOf(move);
+    const base = (m && m.a !== null && m.a !== undefined) ? m.a : 100;
+    if (!(base < 100)) return false;                     // 필중기는 난수 자체를 쓰지 않는다
+    return Math.random() * 100 >= hitChanceOf(att, def, m);
+  }
+
   function damageOf(att, def, moveId) {
     const m = Data.move(moveId);
     if (!m || !m.p) return { dmg: 0, eff: 1, crit: false, type: m ? m.t : 'normal', miss: false };
@@ -95,7 +141,7 @@
     const D = phys ? def.stats.def : def.stats.spd;
     const eff = PType.effectiveness(m.t, def.types);
     if (eff === 0) return { dmg: 0, eff: 0, crit: false, type: m.t, phys };
-    const miss = Math.random() * 100 > (m.a || 100);
+    const miss = rolledMiss(att, def, m);
     if (miss) return { dmg: 0, eff, crit: false, type: m.t, phys, miss: true };
     const stab = att.types.includes(m.t) ? 1.5 : 1;
     const crit = Math.random() < 0.0625 ? 1.5 : 1;
@@ -144,7 +190,7 @@
       const m = Data.move(x.s.id);
       const eff = PType.effectiveness(m.t, p.types);
       const stab = e.types.includes(m.t) ? 1.5 : 1;
-      const score = (m.p || 1) * eff * stab * (m.a / 100);
+      const score = (m.p || 1) * eff * stab * ((m.a === null || m.a === undefined ? 100 : m.a) / 100);
       if (score > bestScore) { bestScore = score; best = x; }
     }
     return best.i;
@@ -193,6 +239,7 @@
 
   const BattleEngine = {
     makeCombatant, active, aliveCount, damageOf, addMissBonus, missMulOf,
+    speedAccBonus, hitChanceOf, rolledMiss,
 
     create(opts) {
       const team = (opts.playerTeam || []).map(c => makeCombatant(c.id, c.lv, {
@@ -1040,7 +1087,7 @@
       const sid0 = this._sid;
       setTimeout(() => {
         if (sid0 !== this._sid) return;
-        if (global.SFX) global.SFX.cry(e0.id, e0.shiny);
+        if (global.SFX) global.SFX.cry(e0.id, e0.shiny, true);
       }, 420);
       this.bind();
     },
@@ -1320,7 +1367,7 @@
           this.refresh();
           if (global.SFX && this.b) {
             const sent = active(this.b, ev.side);
-            if (sent) global.SFX.cry(sent.id, sent.shiny);
+            if (sent) global.SFX.cry(sent.id, sent.shiny, true);
           }
           const mon = this.monEl('p');
           if (mon) {

@@ -450,7 +450,6 @@
       S().caught(enc.species);
       inv.stats.catches = (inv.stats.catches || 0) + 1;
       inv.stats.battles = (inv.stats.battles || 0) + 1;
-      const g = S().grade(c.iv);
       const gres = grantExp([S().s.partner].filter(Boolean), Math.round((mon.exp || 60) * e.lv / 9) + 15);
       const expGain = gres.length ? gres[0].gain : 0;
       const coins = Math.round((12 + e.lv * 1.5) * (ev.coinMul || 1));
@@ -468,7 +467,8 @@
         sub: `${field.name}에서 만난 Lv.${e.lv} ${mon.name}이(가) 새 친구가 되었어요.`,
         art: { id: c.id, shiny: c.shiny },
         badge: `${global.UI.ivBadge(c.iv)}<span class="iv-badge" style="background:rgba(255,255,255,.12);color:#fff">CP ${catchCp.toLocaleString('ko-KR')}</span>${c.shiny ? '<span class="iv-badge" style="background:linear-gradient(135deg,#ffe17a,#ff9de2);color:#20143a">✦ 이로치</span>' : ''}`,
-        chips: [`IV ${g.total}/186 (${g.g})`, `CP ${catchCp.toLocaleString('ko-KR')}`, `경험치 +${expGain}`, `코인 +${coins}`],
+        /* 14차 패치 — 개체값과 CP 는 위 배지에만 표시한다 (아래 보상 칩에서 중복 제거) */
+        chips: [`경험치 +${expGain}`, `코인 +${coins}`],
         note: auto
           ? (cont ? '포획 성공! 자동 연속 도전을 이어갑니다' : '포획 성공으로 자동 연속 도전을 마쳤어요.')
           : '',
@@ -829,9 +829,10 @@
         <div class="rule"><span class="rl-ico">⭐</span><div>
           <div class="rl-t">티어 구성</div>
           <p>일반 야생과 구분해 세 단계로 운영해요.<br>
-          <b>1성</b> — 스타팅·초반 인기 미진화, <b>1마리</b>로 도전하는 입문 난이도<br>
-          <b>3성</b> — 진화체·강한 포켓몬, <b>3마리</b> 파티<br>
-          <b>5성</b> — 전설·환상·600족, <b>5마리</b> 총력전<br>
+          <b>1성</b> — 종족값 480 미만 전 세대(602종), <b>1마리</b>로 도전하는 입문 난이도<br>
+          <b>3성</b> — 종족값 480~599 진화체·강한 포켓몬(363종), <b>3마리</b> 파티<br>
+          <b>5성</b> — 전설·환상·600족(60종), <b>5마리</b> 총력전<br>
+          세 티어를 합치면 <b>도감 1,025종 전부</b>가 등장합니다.<br>
           모든 티어 승리 시 <b>IV 10 이상 보장</b>과 <b>이로치 확률 업</b>
           (1성 1/${Math.round(1 / t1.shinyRate)} · 3성 1/${Math.round(1 / t3.shinyRate)} · 5성 1/${Math.round(1 / t5.shinyRate)})이 적용됩니다.</p></div></div>
       </div>
@@ -1336,7 +1337,7 @@
           paint(`<div class="cc-head">${c.shiny ? '✦ 이로치 포획!' : '고개체 포획 성공!'}</div>
             <div style="width:110px;height:110px;margin:6px auto">${global.UI.imgArt(c.id, c.shiny)}</div>
             <div style="display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">
-              ${global.UI.ivBadge(iv)}<span class="chip" style="font-size:10px">CP ${colCp.toLocaleString('ko-KR')}</span><span class="chip" style="font-size:10px">${g.g} ${g.total}/186</span>
+              ${global.UI.ivBadge(iv)}<span class="chip" style="font-size:10px">CP ${colCp.toLocaleString('ko-KR')}</span>
             </div>
             <p class="cc-note">${Data.name(c.id)}이(가) 새 친구가 되었어요 · 박스에서 확인할 수 있어요</p>`);
           toast(`✦ ${Data.name(c.id)} ${g.g} · CP ${colCp.toLocaleString('ko-KR')} 고개체 포획 성공!`, 'good', 3200);
@@ -1884,7 +1885,6 @@
     const layer = document.getElementById('battleLayer');
     const old = layer.querySelector('.result:last-child');
     if (caughtC) {
-      const g = S().grade(caughtC.iv);
       global.UI.FX.burstEl(layer, 'star', 26);
       if (render) render('');
       const wrap = layer.querySelector('.result:last-child');
@@ -1899,7 +1899,7 @@
             <span class="iv-badge" style="background:rgba(255,255,255,.12);color:#fff">CP ${raidCp.toLocaleString('ko-KR')}</span>
             ${caughtC.shiny ? '<span class="iv-badge" style="background:linear-gradient(135deg,#ffe17a,#ff9de2);color:#20143a">✦ 이로치</span>' : ''}
           </div>
-          <div class="rc-rewards">${rewardChips(ctxChips(ctx, b).concat([`IV ${g.total}/186 (${g.g})`, `CP ${raidCp.toLocaleString('ko-KR')}`]))}</div>
+          <div class="rc-rewards">${rewardChips(ctxChips(ctx, b))}</div>
           <div class="rc-actions" id="rcActions"></div>
         </div>`;
         const acts = wrap.querySelector('#rcActions');
@@ -1979,7 +1979,7 @@
           <button data-dtab="dex" role="tab" aria-selected="${!shinyTab}" class="${!shinyTab ? 'on' : ''}">📖 전체 도감</button>
           <button data-dtab="shiny" role="tab" aria-selected="${shinyTab}" class="${shinyTab ? 'on shiny' : 'shiny'}">✦ 이로치 도감 <b>${sh.count}</b></button>
         </div>
-        <div class="search">${icon('search')}<input id="dexSearch" placeholder="이름 또는 도감번호로 찾기" value="${dexView.q}"></div>
+        <div class="search">${icon('search')}<input id="dexSearch" type="search" placeholder="이름 또는 도감번호로 찾기" value="${dexView.q}" aria-label="도감 검색"><button type="button" class="search-clear" id="dexSearchClear" aria-label="검색어 지우기" title="검색어 지우기"${dexView.q ? '' : ' hidden'}>×</button></div>
         <div class="gen-tabs" id="genTabs">
           <button data-gen="0" class="${dexView.gen === 0 ? 'on' : ''}">전체</button>
           ${Array.from({ length: 9 }, (_, i) => `<button data-gen="${i + 1}" class="${dexView.gen === i + 1 ? 'on' : ''}">${i + 1}세대</button>`).join('')}
@@ -2000,7 +2000,14 @@
     </div>`;
 
     const input = el.querySelector('#dexSearch');
-    input.oninput = () => { dexView.q = input.value.trim(); dexView.limit = 60; renderDex(); };
+    const dClear = el.querySelector('#dexSearchClear');
+    /* 14차 패치 — 검색어가 있을 때만 우측 × 버튼을 보인다 */
+    const syncDClear = () => { if (dClear) dClear.hidden = !input.value.trim(); };
+    const runDexSearch = () => { dexView.q = input.value.trim(); dexView.limit = 60; renderDex(); syncDClear(); };
+    input.oninput = runDexSearch;
+    input.addEventListener('search', runDexSearch);
+    if (dClear) dClear.onclick = () => { input.value = ''; runDexSearch(); try { input.focus(); } catch (e) { /* 무시 */ } };
+    syncDClear();
     el.querySelectorAll('#dexTabs [data-dtab]').forEach(b => b.onclick = () => {
       if (dexView.tab === b.dataset.dtab) return;
       dexView.tab = b.dataset.dtab; dexView.limit = 60;
@@ -2431,7 +2438,7 @@
           <span class="hb-s">${cdLeft ? `${cdLeft}초 후 다시` : tired ? `지친 ${tired}마리 · 무료 회복` : '모두 컨디션 최상'}</span>
         </button>
       </div>` : ''}
-      ${all.length ? `<div class="box-search search">${icon('search')}<input id="boxSearch" type="search" autocomplete="off" placeholder="이름 · 도감번호 · '이로치' · 'SSS'로 찾기" value="${String(boxView.q || '').replace(/"/g, '&quot;')}" aria-label="박스 검색"></div>` : ''}
+      ${all.length ? `<div class="box-search search">${icon('search')}<input id="boxSearch" type="search" autocomplete="off" placeholder="이름 · 도감번호 · '이로치' · 'SSS'로 찾기" value="${String(boxView.q || '').replace(/"/g, '&quot;')}" aria-label="박스 검색"><button type="button" class="search-clear" id="boxSearchClear" aria-label="검색어 지우기" title="검색어 지우기"${String(boxView.q || '').trim() ? '' : ' hidden'}>×</button></div>` : ''}
       ${all.length ? `<div class="box-tools">
         <div class="sort-bar" id="boxSort" role="tablist" aria-label="박스 정렬">
           ${SORTS.map(x => `<button data-sort="${x.key}" role="tab" aria-selected="${x.key === sortKey}" class="${x.key === sortKey ? 'on' : ''}">${x.label}</button>`).join('')}
@@ -2579,24 +2586,41 @@
 
     // 검색 — 입력할 때마다 카드만 다시 그린다 (포커스 유지)
     const searchIn = el.querySelector('#boxSearch');
+    const searchClear = el.querySelector('#boxSearchClear');
+    /* 14차 패치 — 검색어가 있을 때만 우측 × 버튼을 보인다 */
+    const syncSearchClear = () => {
+      if (searchClear) searchClear.hidden = !String(searchIn ? searchIn.value : '').trim();
+    };
+    /** 검색어를 반영해 카드·안내만 다시 그린다 (입력창 포커스 유지) */
+    const applyBoxSearch = () => {
+      boxView.q = searchIn ? searchIn.value : '';
+      const grid = document.getElementById('boxGrid');
+      if (grid) grid.innerHTML = boxCardsHtml(boxFilterList());
+      const empty = el.querySelector('.box-empty');
+      const listNow = boxFilterList();
+      const note = el.querySelector('.bm-info');
+      if (note) note.textContent = `★ ${favN} · 메가 ${megaN} · 진화 ${evoN} · ✦ ${shinyN} · ${SORTS.find(x => x.key === sortKey).label}${S().boxFilter() === 'mega' ? ' · 메가만' : ''}${S().boxFilter() === 'evo' ? ' · 진화 가능만' : ''}${S().boxShiny() ? ' · 이로치만' : ''}${boxView.q.trim() ? ` · 검색 ${listNow.length}마리` : ''}`;
+      if (!listNow.length && !empty) {
+        const d = document.createElement('div');
+        d.className = 'empty-state box-empty';
+        d.innerHTML = `${icon('search')}<p>'${boxView.q}'에 맞는 친구가 없어요.</p>`;
+        if (grid) grid.insertAdjacentElement('afterend', d);
+      } else if (listNow.length && empty) empty.remove();
+      syncSearchClear();
+      bindBoxCards(el);
+    };
     if (searchIn) {
-      searchIn.oninput = () => {
-        boxView.q = searchIn.value;
-        const grid = document.getElementById('boxGrid');
-        if (grid) grid.innerHTML = boxCardsHtml(boxFilterList());
-        const empty = el.querySelector('.box-empty');
-        const listNow = boxFilterList();
-        const note = el.querySelector('.bm-info');
-        if (note) note.textContent = `★ ${favN} · 메가 ${megaN} · 진화 ${evoN} · ✦ ${shinyN} · ${SORTS.find(x => x.key === sortKey).label}${S().boxFilter() === 'mega' ? ' · 메가만' : ''}${S().boxFilter() === 'evo' ? ' · 진화 가능만' : ''}${S().boxShiny() ? ' · 이로치만' : ''}${boxView.q ? ` · 검색 ${listNow.length}마리` : ''}`;
-        if (!listNow.length && !empty) {
-          const d = document.createElement('div');
-          d.className = 'empty-state box-empty';
-          d.innerHTML = `${icon('search')}<p>'${boxView.q}'에 맞는 친구가 없어요.</p>`;
-          if (grid) grid.insertAdjacentElement('afterend', d);
-        } else if (listNow.length && empty) empty.remove();
-        bindBoxCards(el);
-      };
+      searchIn.oninput = applyBoxSearch;
+      /* type=search 입력창에서 지우기(x)·Esc 로 비운 경우도 바로 반영 */
+      searchIn.addEventListener('search', applyBoxSearch);
+      syncSearchClear();
     }
+    /* 14차 패치 — 검색바 우측 × : 한 번에 검색어를 비우고 다시 입력할 수 있게 포커스를 준다 */
+    if (searchClear) searchClear.onclick = () => {
+      if (searchIn) { searchIn.value = ''; }
+      applyBoxSearch();
+      if (searchIn) { try { searchIn.focus(); } catch (e) { /* 무시 */ } }
+    };
 
     const cancel = el.querySelector('#selCancel');
     if (cancel) cancel.onclick = () => { boxView.sel = false; boxView.picked = []; Screens.box(); };

@@ -810,6 +810,72 @@ def main():
     if p13_bad:
         missing.append("13차 정적 검사")
 
+    # ---- 14차 패치 정적 검사 (박스 검색 × · 절전 전투음 · 1성 레이드 전 세대 · 스피드 명중 · 중복 정리) ----
+    print("\n[14차 패치 정적 검사]")
+    p14_bad = []
+    scr14 = read("js/screens.js")
+    ui14 = read("js/ui.js")
+    sfx14 = read("js/sfx.js")
+    st14 = read("js/state.js")
+    css14 = read("css/style.css")
+    # (1) 박스·도감 검색창 우측 × 버튼
+    for need in ["boxSearchClear", "dexSearchClear", "search-clear", "applyBoxSearch", "runDexSearch"]:
+        if need not in scr14:
+            p14_bad.append("screens.js " + need + " 누락")
+    if scr14.count('class="search-clear"') < 2:
+        p14_bad.append("검색 지우기 버튼이 박스·도감 둘 다에 있지 않음")
+    for need in [".search-clear", ".search-clear[hidden]", "-webkit-search-cancel-button"]:
+        if need not in css14:
+            p14_bad.append("style.css " + need + " 누락")
+    # (2) 설정 토글 + 세이브 필드
+    for need in ['data-toggle="ecoBattleSfx"', "setEcoBattleSfx", "절전 모드 전투 효과음"]:
+        if need not in ui14:
+            p14_bad.append("ui.js " + need + " 누락")
+    for need in ["ecoBattleSfx: false", "ecoBattleSfx()", "setEcoBattleSfx("]:
+        if need not in st14:
+            p14_bad.append("state.js " + need + " 누락")
+    # (3) sfx 게이트 — 전투음이 절전 설정을 따른다
+    for need in ["battleSfxMuted", "_battleOk", "ecoBattleSfx === true"]:
+        if need not in sfx14:
+            p14_bad.append("sfx.js " + need + " 누락")
+    battle_sfx_gated = ["levelUp", "hit", "beam", "thunder", "faint", "ballThrow", "shake",
+                        "catchSuccess", "catchBreak", "encounter", "raidAppear", "raidWin", "win", "lose", "mega"]
+    for fn in battle_sfx_gated:
+        seg = re.search(r"\n    " + fn + r"\([^)]*\) \{\n      if \(!this\._ok\(\) \|\| !this\._battleOk\(\)\) return;", sfx14)
+        if not seg:
+            p14_bad.append("sfx.js " + fn + " 절전 게이트 누락")
+    # (4) 1성 레이드 전 세대 — 종족값 480 미만 전체
+    if "POOL_3_MIN_BST: 480" not in data_src:
+        p14_bad.append("data.js POOL_3_MIN_BST: 480 누락")
+    for need in ["POOL_3_MIN_BST", "else p1.push(id)", "raidPoolsInfo"]:
+        if need not in st14:
+            p14_bad.append("state.js " + need + " 누락")
+    if "raidPools: raidPoolsInfo" not in st14:
+        p14_bad.append("state.js raidPools 노출 누락")
+    # (5) 포획 결과창 중복 제거 — 아래 칩에 IV/CP 를 또 넣지 않는다
+    if "IV ${g.total}/186 (${g.g})" in scr14:
+        p14_bad.append("screens.js 포획 결과 하단 중복 IV 칩 잔여")
+    if "`IV ${g.total}/186 (${g.g})`, `CP ${catchCp" in scr14:
+        p14_bad.append("screens.js 야생 포획 칩에 IV/CP 중복 잔여")
+    # (6) 스피드 명중·회피 보정
+    for need in ["speedAccBonus", "hitChanceOf", "rolledMiss", "SPEED_SWING", "필중"]:
+        if need not in bat:
+            p14_bad.append("battle.js " + need + " 누락")
+    if "Math.random() * 100 > (m.a || 100)" in bat:
+        p14_bad.append("battle.js 옛 명중 판정 잔여")
+    # (7) 버전 · 문서
+    if f"const VERSION = '{CURV}'" not in read("sw.js"):
+        p14_bad.append("sw.js VERSION %s 아님" % CURV)
+    readme14 = read("README.md")
+    if "14차 패치 (v1.0.20)" not in readme14:
+        p14_bad.append("README.md 14차 패치/v1.0.20 누락")
+    guide14 = read("사용법_Mac.md")
+    if CURV not in guide14 or "14차 패치" not in guide14:
+        p14_bad.append("사용법_Mac.md %s/14차 패치 누락" % CURV)
+    print("  14차 항목:", "모두 확인" if not p14_bad else "문제 " + ", ".join(p14_bad))
+    if p14_bad:
+        missing.append("14차 정적 검사")
+
     # ---- 7차 패치: 절전 모드 수면 이미지 (스타팅 27 + 피카추·이부이 = 29종, 1장 = 1마리) ----
     import hashlib
     import struct

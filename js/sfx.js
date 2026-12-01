@@ -108,6 +108,24 @@
       if (on) { this.unlock(); this.chime(); }
     },
 
+    /* ---------------- 14차 패치 — 절전 모드 전투 효과음 ---------------- */
+    /**
+     * 전투음을 지금 내도 되는가 — 설정 › '절전 모드 전투 효과음'(기본 OFF) 기준.
+     *   · OFF: 절전(OLED) 화면이 떠 있거나 ❄️ 초절전이면 공격·피격·포획·레벨업 같은
+     *          전투음을 내지 않는다. 배경음악(BGM)은 그대로 흐른다.
+     *   · ON : 절전 모드에서도 예전처럼 전투음이 난다.
+     *   · 일반 화면(절전 화면이 아니고 기본 절전·절전 끄기)에서는 설정과 상관없이 예전과 똑같다.
+     */
+    battleSfxMuted() {
+      const st = S() && S().s && S().s.settings;
+      if (!st || st.ecoBattleSfx === true) return false;
+      const saver = !!(global.UI && global.UI.Saver && global.UI.Saver.on);
+      const s = S();
+      const ultra = !!(s && s.ecoMode && s.ecoMode() === 'ultra');
+      return saver || ultra;
+    },
+    _battleOk() { return !this.battleSfxMuted(); },
+
     /* ---------------- 오디오 그래프 ---------------- */
     ensure() {
       if (this.ctx) return this.ctx;
@@ -393,7 +411,7 @@
        성장 — 레벨업 · 진화
        ================================================================== */
     levelUp(times) {
-      if (!this._ok()) return;
+      if (!this._ok() || !this._battleOk()) return;
       this._mark();
       const n = clamp(times || 1, 1, 3);
       for (let k = 0; k < n; k++) {
@@ -429,7 +447,7 @@
        배틀 — 타격 · 볼 · 승패
        ================================================================== */
     hit(eff, crit) {
-      if (!this._ok()) return;
+      if (!this._ok() || !this._battleOk()) return;
       this._mark();
       const e = eff === undefined ? 1 : eff;
       if (e >= 2) {
@@ -458,7 +476,7 @@
 
     /** 대표 기술 시그니처 — 물줄기/솔라빔/불기둥의 "슈우욱" */
     beam(kind) {
-      if (!this._ok()) return;
+      if (!this._ok() || !this._battleOk()) return;
       this._mark();
       const water = kind && kind.indexOf('water') === 0;
       const solar = kind === 'solar-beam';
@@ -480,7 +498,7 @@
 
     /** 하늘에서 내리치는 번개 */
     thunder() {
-      if (!this._ok()) return;
+      if (!this._ok() || !this._battleOk()) return;
       this._mark();
       this.noise({ dur: 0.5, freq: 5200, to: 600, q: 0.6, vol: 0.12, attack: 0.002, verb: 0.22 });
       this.tone({ freq: 90, to: 42, dur: 0.45, vol: 0.12, type: 'square', lp: 700, delay: 0.02 });
@@ -488,7 +506,7 @@
     },
 
     faint() {
-      if (!this._ok()) return;
+      if (!this._ok() || !this._battleOk()) return;
       this._mark();
       [0, -3, -7].forEach((n, i) => {
         this.tone({ delay: i * 0.11, freq: semis(n, 392), to: semis(n - 2, 392), dur: 0.22, vol: 0.06, type: 'triangle', lp: 2200, verb: 0.2 });
@@ -506,14 +524,14 @@
     },
 
     ballThrow() {
-      if (!this._ok()) return;
+      if (!this._ok() || !this._battleOk()) return;
       this._mark();
       this.noise({ dur: 0.26, freq: 480, to: 2300, q: 0.95, vol: 0.06, attack: 0.03, verb: 0.12 });
       this.tone({ freq: 660, to: 1180, dur: 0.1, vol: 0.05, type: 'sine', delay: 0.19, verb: 0.1 });
     },
 
     shake(n) {
-      if (!this._ok()) return;
+      if (!this._ok() || !this._battleOk()) return;
       this._mark();
       const count = clamp(n === undefined ? 1 : n, 1, 3);
       for (let i = 0; i < count; i++) {
@@ -523,7 +541,7 @@
     },
 
     catchSuccess() {
-      if (!this._ok()) return;
+      if (!this._ok() || !this._battleOk()) return;
       this._mark();
       // 딸깍 → 상승 멜로디 → 반짝
       this.tone({ freq: 320, to: 260, dur: 0.07, vol: 0.08, type: 'square', lp: 1800 });
@@ -536,14 +554,14 @@
     },
 
     catchBreak() {
-      if (!this._ok()) return;
+      if (!this._ok() || !this._battleOk()) return;
       this._mark();
       this.noise({ dur: 0.16, freq: 900, to: 320, q: 0.7, vol: 0.08, attack: 0.002 });
       this.tone({ freq: 220, to: 120, dur: 0.16, vol: 0.08, type: 'square', lp: 1200 });
     },
 
     encounter() {
-      if (!this._ok()) return;
+      if (!this._ok() || !this._battleOk()) return;
       this._mark();
       this.tone({ freq: 392, to: 392, dur: 0.1, vol: 0.06, type: 'square', lp: 2600, verb: 0.15 });
       this.tone({ freq: 587, to: 784, dur: 0.16, vol: 0.06, type: 'square', lp: 3000, delay: 0.1, verb: 0.18 });
@@ -551,7 +569,7 @@
     },
 
     raidAppear() {
-      if (!this._ok()) return;
+      if (!this._ok() || !this._battleOk()) return;
       this._mark();
       // 낮은 울림 + 공명 + 상승 공기
       this.tone({ freq: 55, to: 41, dur: 1.5, vol: 0.16, type: 'sine', attack: 0.03, verb: 0.35 });
@@ -563,7 +581,7 @@
     },
 
     raidWin() {
-      if (!this._ok()) return;
+      if (!this._ok() || !this._battleOk()) return;
       this._mark();
       // 팡파르
       const seq = [0, 7, 12, 12, 16, 19, 24];
@@ -577,7 +595,7 @@
     },
 
     win() {
-      if (!this._ok()) return;
+      if (!this._ok() || !this._battleOk()) return;
       this._mark();
       [0, 4, 7, 12].forEach((n, i) => {
         this.tone({ delay: i * 0.1, freq: semis(n, C5), dur: i === 3 ? 0.5 : 0.18, vol: 0.07, type: 'triangle', verb: 0.25 });
@@ -585,7 +603,7 @@
     },
 
     lose() {
-      if (!this._ok()) return;
+      if (!this._ok() || !this._battleOk()) return;
       this._mark();
       [0, -2, -5, -9].forEach((n, i) => {
         this.tone({ delay: i * 0.13, freq: semis(n, 392), dur: 0.26, vol: 0.055, type: 'triangle', lp: 1800, verb: 0.2 });
@@ -593,7 +611,7 @@
     },
 
     mega() {
-      if (!this._ok()) return;
+      if (!this._ok() || !this._battleOk()) return;
       this._mark();
       // 무지개 상승 아르페지오 + 낮은 공명 + 반짝임
       const seq = [0, 4, 7, 12, 16, 19, 24, 28];
@@ -719,8 +737,10 @@
       this.tone({ delay: 0.08, freq: semis(14, C5), dur: 0.22, vol: 0.045, type: 'sine', verb: 0.3 });
     },
 
-    cry(id, shiny) {
+    /** 울음소리 — battle=true 면 전투 중 울음이라 '절전 모드 전투 효과음' 설정을 따른다 */
+    cry(id, shiny, battle) {
       if (!this._ok()) return;
+      if (battle && !this._battleOk()) return;
       const now = Date.now();
       if (now - this._cryAt < 240) return;   // 연타 방지
       this._cryAt = now;
