@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>포켓몬 다마고치</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0b0d16">
+<meta name="description" content="전 세대 포켓몬을 돌보고, 탐험하고, 레이드에 도전하는 다마고치 PWA">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="포켓몬 다마고치">
+<link rel="manifest" href="manifest.json?v=1.0.19">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=1.0.19">
+<link rel="icon" href="icons/icon.svg?v=1.0.19" type="image/svg+xml">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
+<link rel="stylesheet" href="css/style.css?v=1.0.19">
+</head>
+<body>
+<div id="app" class="app">
+
+  <div class="aurora" aria-hidden="true">
+    <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
+    <span class="stars" id="stars"></span>
+    <span class="grain"></span>
+  </div>
+  <canvas id="fx" aria-hidden="true"></canvas>
+
+  <!-- 로딩 -->
+  <div id="boot" class="boot">
+    <div class="boot-orb"><div class="boot-core"></div></div>
+    <p class="boot-text">도감을 불러오는 중…</p>
+  </div>
+
+  <header id="hud" class="hud hidden">
+    <div class="hud-left">
+      <div class="trainer-badge" id="trainerBadge">
+        <span class="tb-lv" id="trainerLv">Lv.1</span>
+        <span class="tb-name" id="trainerName">트레이너</span>
+      </div>
+    </div>
+    <div class="hud-right">
+      <div class="pill buff-pill hidden" id="hudBuff" title="이로치 확률 버프"></div>
+      <div class="pill coin-pill" id="coinPill" title="코인">
+        <svg viewBox="0 0 24 24" class="ico coin-ico"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5h5M9.5 14.5h5"/></svg>
+        <b id="coinAmount">0</b>
+      </div>
+      <button class="icon-btn" id="btnSettings" aria-label="설정">
+        <svg viewBox="0 0 24 24" class="ico"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 0 1-4 0v-.05A1.7 1.7 0 0 0 8.9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 0 1 0-4h.05A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3.05V3a2 2 0 0 1 4 0v.05A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.05a1.7 1.7 0 0 0 1.55 1H21a2 2 0 0 1 0 4h-.05a1.7 1.7 0 0 0-1.55 1Z"/></svg>
+      </button>
+      <button class="icon-btn" id="btnQuests" aria-label="일일 퀘스트">
+        <svg viewBox="0 0 24 24" class="ico"><path d="M7 4.5h10a2 2 0 0 1 2 2v13H5v-13a2 2 0 0 1 2-2Z"/><path d="M9 9h6M9 12.5h6M9 16h4"/></svg>
+        <span class="num-badge hidden" id="questDot">0</span>
+      </button>
+      <button class="icon-btn" id="btnBag" aria-label="가방">
+        <svg viewBox="0 0 24 24" class="ico"><path d="M6 8h12l-1.2 11.2a2 2 0 0 1-2 1.8H9.2a2 2 0 0 1-2-1.8L6 8Z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg>
+        <span class="dot-badge hidden" id="bagDot"></span>
+      </button>
+      <button class="icon-btn" id="btnInstall" aria-label="앱 설치" hidden>
+        <svg viewBox="0 0 24 24" class="ico"><path d="M12 4v10m0 0 4-4m-4 4-4-4"/><path d="M5 18h14"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="screens" class="screens">
+
+    <!-- 1. 스타팅 -->
+    <section class="screen" id="scr-onboard">
+      <div class="onboard">
+        <div class="brand">
+          <div class="brand-orb"></div>
+          <h1>포켓몬<br><span>다마고치</span></h1>
+          <p class="brand-sub">1세대부터 9세대까지, 1,025마리의 친구들.<br>한 마리를 골라 함께 자라나요.</p>
+        </div>
+        <div class="starter-grid" id="starterGrid"></div>
+        <p class="hint">친구를 고르면 개체값(IV)이 부여됩니다 · 이로치는 1/64의 확률</p>
+      </div>
+    </section>
+
+    <!-- 2. 홈 -->
+    <section class="screen" id="scr-home"></section>
+
+    <!-- 3. 탐험 -->
+    <section class="screen" id="scr-explore"></section>
+
+    <!-- 4. 배틀 -->
+    <section class="screen" id="scr-battle"></section>
+
+    <!-- 5. 레이드 -->
+    <section class="screen" id="scr-raid"></section>
+
+    <!-- 6. 가챠 · 부화장치 -->
+    <section class="screen" id="scr-gacha"></section>
+
+    <!-- 7. 도감 -->
+    <section class="screen" id="scr-dex"></section>
+
+    <!-- 8. 박스 -->
+    <section class="screen" id="scr-box"></section>
+
+    <!-- 9. 가방/상점 -->
+    <section class="screen" id="scr-bag"></section>
+
+  </main>
+
+  <nav id="tabs" class="tabs hidden">
+    <button class="tab active" data-tab="home">
+      <svg viewBox="0 0 24 24" class="ico"><path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10.5V19h11v-8.5"/></svg>
+      <span>돌보기</span>
+    </button>
+    <button class="tab" data-tab="explore">
+      <svg viewBox="0 0 24 24" class="ico"><circle cx="12" cy="12" r="8.5"/><path d="M15.2 8.8l-1.8 4.6-4.6 1.8 1.8-4.6 4.6-1.8Z"/></svg>
+      <span>탐험</span>
+    </button>
+    <button class="tab" data-tab="battle">
+      <svg viewBox="0 0 24 24" class="ico"><path d="M14.5 3.5 20.5 9.5 9 21H3v-6L14.5 3.5Z"/><path d="M13 6l5 5"/></svg>
+      <span>배틀</span>
+    </button>
+    <button class="tab" data-tab="raid">
+      <svg viewBox="0 0 24 24" class="ico"><path d="M12 3.5 14.6 9l6 .9-4.3 4.2 1 6-5.3-2.8-5.3 2.8 1-6L3.4 9.9l6-.9L12 3.5Z"/></svg>
+      <span>레이드</span>
+      <span class="tab-dot hidden" id="raidDot"></span>
+    </button>
+    <button class="tab" data-tab="gacha">
+      <svg viewBox="0 0 24 24" class="ico"><rect x="6" y="3.5" width="12" height="17" rx="4.5"/><path d="M6 10h12"/><circle cx="12" cy="15.5" r="1.7"/><path d="M9.5 6.8h5"/></svg>
+      <span>가챠</span>
+      <span class="tab-dot hidden" id="gachaDot"></span>
+    </button>
+    <button class="tab" data-tab="dex">
+      <svg viewBox="0 0 24 24" class="ico"><path d="M5 4.5h11a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3v-12Z"/><path d="M8 4.5v15"/><path d="M12 9h4M12 12.5h4"/></svg>
+      <span>도감</span>
+    </button>
+    <button class="tab" data-tab="box">
+      <svg viewBox="0 0 24 24" class="ico"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M3.5 12h17"/><circle cx="12" cy="12" r="2.6"/></svg>
+      <span>박스</span>
+    </button>
+  </nav>
+
+  <div id="battleLayer" class="battle-layer hidden"></div>
+  <div id="modalLayer" class="modal-layer hidden"></div>
+  <div id="toasts" class="toasts"></div>
+  <div id="fxText" class="fx-text-layer"></div>
+
+  <div class="rotate-hint" id="rotateHint">가로 화면에서 더 넓게 즐길 수 있어요</div>
+</div>
+
+<script src="js/types.js?v=1.0.19"></script>
+<script src="js/data.js?v=1.0.19"></script>
+<script src="js/content.js?v=1.0.19"></script>
+<script src="js/gacha.js?v=1.0.19"></script>
+<script src="js/state.js?v=1.0.19"></script>
+<script src="js/sfx.js?v=1.0.19"></script>
+<script src="js/bgm.js?v=1.0.19"></script>
+<script src="js/battle.js?v=1.0.19"></script>
+<script src="js/ui.js?v=1.0.19"></script>
+<script src="js/screens.js?v=1.0.19"></script>
+<script src="js/app.js?v=1.0.19"></script>
+</body>
+</html>

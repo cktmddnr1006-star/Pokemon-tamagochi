@@ -1,0 +1,358 @@
+/* ==========================================================================
+   app.js — 부트스트랩 · 스타팅 선택 · HUD · 설치 · 오프라인 정산
+   ========================================================================== */
+(function (global) {
+  'use strict';
+
+  const S = () => global.State;
+
+  let __eggNotified = 0;
+
+  /* ---------------- 레벨업 효과음 연결 ---------------- */
+  (function patchLevelUp() {
+    const St = global.State;
+    if (!St || !St.addExp || St.__sfxPatched) return;
+    const orig = St.addExp;
+    St.addExp = function (c, amount) {
+      const r = orig.call(this, c, amount);
+      if (r && r.levels > 0 && global.SFX) global.SFX.levelUp(r.levels);
+      return r;
+    };
+    St.__sfxPatched = true;
+  })();
+
+  /* ---------------- 트레이너 레벨업 축하 + 보상 알림 ---------------- */
+  (function patchTrainerLevel() {
+    const St = global.State;
+    if (!St || !St.addTrainerExp || St.__trainerPatched) return;
+    const orig = St.addTrainerExp;
+    St.addTrainerExp = function (n) {
+      const r = orig.call(this, n);
+      if (r && r.levels > 0) {
+        const rewards = (r.rewards || []).map(x =>
+          `코인 ${x.coins}` + (x.items && x.items.length ? ' · ' + x.items.map(it => `${global.Data ? Data.itemName(it[0]) : it[0]}×${it[1]}`).join(' ') : '')
+        ).join(' / ');
+        if (global.UI) global.UI.toast(`🎉 트레이너 Lv.${r.level} 달성! 보상 ${rewards}`, 'good', 4200);
+        if (global.SFX) global.SFX.levelUp(r.levels);
+        if (global.UI && global.UI.syncHud) global.UI.syncHud();
+      }
+      return r;
+    };
+    St.__trainerPatched = true;
+  })();
+
+  /* ---------------- iOS 더블탭 확대·제스처 줌 방지 ---------------- */
+  function guardZoom() {
+    const INTERACTIVE = 'button, a, input, textarea, select, label, [data-act], [data-move], [data-tool], [role="button"], .switch, .tab, .dex-cell, .box-card, .field';
+    let lastTouchEnd = 0;
+    document.addEventListener('touchend', (e) => {
+      const now = Date.now();
+      const t = e.target;
+      const onControl = !!(t && t.closest && t.closest(INTERACTIVE));
+      if (now - lastTouchEnd <= 320 && !onControl) e.preventDefault();
+      lastTouchEnd = now;
+    }, { passive: false });
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => {
+      document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+    });
+    document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+  }
+
+  /* ---------------- 별 배경 ---------------- */
+  function makeStars() {
+    const host = document.getElementById('stars');
+    if (!host || host.childElementCount) return;
+    let html = '';
+    for (let i = 0; i < 46; i++) {
+      const x = Math.random() * 100, y = Math.random() * 78;
+      const d = (2.5 + Math.random() * 4).toFixed(1);
+      const dl = (Math.random() * -6).toFixed(1);
+      const sz = Math.random() < 0.2 ? 3 : 2;
+      html += `<i style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%;--d:${d}s;--dl:${dl}s;width:${sz}px;height:${sz}px"></i>`;
+    }
+    host.innerHTML = html;
+  }
+
+  /* ---------------- HUD ---------------- */
+  function syncHud() {
+    const s = S().s;
+    if (!s) return;
+    const lv = document.getElementById('trainerLv');
+    const nm = document.getElementById('trainerName');
+    const coin = document.getElementById('coinAmount');
+    if (lv) lv.textContent = 'Lv.' + s.trainer.level;
+    if (nm) nm.textContent = s.trainer.name || '트레이너';
+    if (coin) {
+      /* 7차 패치 — 코인이 1억 이상이면 '1.2억' 처럼 줄여 표시 (정확한 값은 title·롱프레스 안내) */
+      const n = Math.max(0, s.trainer.coins || 0);
+      const full = n.toLocaleString('ko-KR');
+      if (n >= 100000000) {
+        const eok = n / 100000000;
+        coin.textContent = (eok >= 100 ? Math.round(eok) : Math.round(eok * 10) / 10) + '억';
+        coin.title = full + ' 코인';
+        coin.setAttribute('data-full', full);
+      } else {
+        coin.textContent = full;
+        coin.title = '';
+        coin.removeAttribute('data-full');
+      }
+    }
+    const dot = document.getElementById('raidDot');
+    if (dot) {
+      const pass = S().raidPassState();
+      dot.classList.toggle('hidden', !pass.can);
+    }
+    const bagDot = document.getElementById('bagDot');
+    if (bagDot) {
+      const n = Object.keys(s.bag || {}).filter(k => s.bag[k] > 0).length;
+      bagDot.classList.toggle('hidden', n === 0);
+    }
+    const qDot = document.getElementById('questDot');
+    if (qDot) {
+      const ready = S().questReady();
+      qDot.classList.toggle('hidden', ready === 0);
+      qDot.textContent = ready > 9 ? '9+' : String(ready);
+    }
+    const gDot = document.getElementById('gachaDot');
+    if (gDot) {
+      const readyEgg = S().hatchReadyCount();
+      gDot.classList.toggle('hidden', readyEgg === 0);
+      gDot.textContent = readyEgg > 9 ? '9+' : String(readyEgg);
+    }
+    /* 7차 패치 — 빛나는 부적 버프 남은 시간 표시 (홈/상단) */
+    paintShinyBuff();
+  }
+
+  /** 이로치 확률 버프 칩 — 남은 시간을 mm:ss / h:mm:ss 로 */
+  function paintShinyBuff() {
+    const host = document.getElementById('hudBuff');
+    if (!host) return;
+    const b = S().shinyBuff ? S().shinyBuff() : { mul: 1, left: 0 };
+    if (!b.left) { host.classList.add('hidden'); host.innerHTML = ''; return; }
+    const sec = Math.max(0, Math.floor(b.left / 1000));
+    const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60;
+    const txt = h > 0
+      ? `${h}:${String(m).padStart(2, '0')}:${String(s2).padStart(2, '0')}`
+      : `${m}:${String(s2).padStart(2, '0')}`;
+    host.classList.remove('hidden');
+    host.innerHTML = `<span class="hb-ico">✦</span><b>×${b.mul}</b><em>${txt}</em>`;
+  }
+  global.UI.paintShinyBuff = paintShinyBuff;
+  global.UI.syncHud = syncHud;
+
+  /* ---------------- 스타팅 ---------------- */
+  const STARTER_LINES = {
+    1: '온화하고 성실한 풀 타입',
+    4: '열정 가득한 불꽃 타입',
+    7: '느긋하고 든든한 물 타입',
+    25: '장난기 많은 전기 타입',
+    133: '무한한 가능성의 노말 타입'
+  };
+
+  function renderStarters() {
+    const grid = document.getElementById('starterGrid');
+    if (!grid) return;
+    grid.innerHTML = GameData.STARTERS.map(id => {
+      const m = Data.mon(id);
+      const color = PType.color(m.types[0]);
+      return `<button class="starter" data-starter="${id}" style="--t1:${PType.rgba(color, .8)}">
+        <div class="halo"></div>
+        ${global.UI.imgArt(id, false)}
+        <div class="s-name">${m.name}</div>
+        <div class="s-tag">${m.types.map(t => PType.ko(t)).join(' · ')}</div>
+        <div class="s-pick">${STARTER_LINES[id] || ''}</div>
+      </button>`;
+    }).join('');
+    grid.querySelectorAll('[data-starter]').forEach(n => {
+      n.onclick = () => pickStarter(+n.dataset.starter, n);
+    });
+  }
+
+  async function pickStarter(id, node) {
+    const s = S().s;
+    const m = Data.mon(id);
+    const ok = await global.UI.confirmBox(`${m.name}을(를) 첫 파트너로 맞이할까요?\n개체값(IV)과 이로치 운명이 함께 정해집니다.`, '함께하기');
+    if (!ok) return;
+    const c = S().creature(id, { level: 5, origin: 'starter' });
+    s.partner = c;
+    s.flags.started = true;
+    S().caught(id);
+    S().save();
+    global.UI.FX.burstEl(node, 'star', 26);
+    await new Promise(r => setTimeout(r, 700));
+    enterApp(true);
+  }
+
+  /* ---------------- 앱 진입 ---------------- */
+  function enterApp(fresh) {
+    document.getElementById('boot').classList.add('gone');
+    document.getElementById('hud').classList.remove('hidden');
+    document.getElementById('tabs').classList.remove('hidden');
+    document.getElementById('scr-onboard').classList.remove('active');
+    document.getElementById('scr-home').classList.add('active');
+    global.UI.Tabs.current = 'home';
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === 'home'));
+    global.Screens.home();
+    syncHud();
+    S().ensureQuests();
+    const gift = S().syncDayGift();
+    if (gift) {
+      global.UI.toast(`🎟️ 화요일 이벤트! 3성 레이드 패스 ${gift}장을 받았어요`, 'good', 3600);
+      syncHud();
+    }
+
+    if (fresh) {
+      global.UI.toast(`${Data.name(S().s.partner.id)}와(과)의 생활이 시작됐어요!`, 'good', 3000);
+    } else {
+      const settle = S().settleOffline();
+      if (settle && settle.hours >= 0.5) {
+        const h = settle.hours >= 24 ? `${Math.floor(settle.hours / 24)}일` : `${Math.round(settle.hours)}시간`;
+        const lost = ['full', 'mood', 'clean', 'hp'].filter(k => settle.after[k] - settle.before[k] < -12)
+          .map(k => global.NEED_META[k].label);
+        const careMsg = settle.careExp > 0 ? ` 돌보기 보상 +${settle.careExp} EXP${settle.careLevels ? ' · Lv.' + settle.lvAfter : ''}` : '';
+        global.UI.toast(`${h} 만에 돌아왔네요!${lost.length ? ' ' + lost.join('·') + '이(가) 떨어졌어요.' : ''}${careMsg}`, 'warn', 4600);
+      }
+      if (S().s.partner) S().see(S().s.partner.id);
+      S().save();
+    }
+    setTimeout(() => global.UI.syncHud(), 400);
+  }
+
+  /* ---------------- 이벤트 바인딩 ---------------- */
+  function bindGlobal() {
+    document.querySelectorAll('.tab').forEach(tab => {
+      tab.onclick = () => {
+        global.UI.Tabs.go(tab.dataset.tab);
+        syncHud();
+      };
+    });
+    const bag = document.getElementById('btnBag');
+    if (bag) bag.onclick = () => { global.UI.Tabs.go('bag'); syncHud(); };
+
+    const gear = document.getElementById('btnSettings');
+    if (gear) gear.onclick = () => global.UI.openSettings();
+
+    const questBtn = document.getElementById('btnQuests');
+    if (questBtn) questBtn.onclick = () => { if (global.Screens && Screens.openQuests) Screens.openQuests(); };
+
+    // 상단 트레이너 닉네임 탭 → 이름 수정
+    const badge = document.getElementById('trainerBadge');
+    if (badge) {
+      badge.style.cursor = 'pointer';
+      badge.setAttribute('role', 'button');
+      badge.setAttribute('aria-label', '트레이너 닉네임 수정');
+      badge.onclick = () => global.UI.openNickname();
+    }
+
+    const install = document.getElementById('btnInstall');
+    if (install) install.onclick = async () => {
+      if (!global.__deferredPrompt) return;
+      global.__deferredPrompt.prompt();
+      const res = await global.__deferredPrompt.userChoice;
+      if (res.outcome === 'accepted') { global.UI.toast('앱이 설치되었어요!', 'good'); install.hidden = true; }
+      global.__deferredPrompt = null;
+    };
+
+    // 화면 전환 시 타이머 정리
+    const origGo = global.UI.Tabs.go;
+    global.UI.Tabs.go = function (name) {
+      document.querySelectorAll('#scr-' + name + ' [data-cd]');
+      origGo.call(global.UI.Tabs, name);
+      syncHud();
+      if (name === 'home') global.Screens.home();
+    };
+
+    // 1분마다 욕구 정산 + 저장 (백그라운드에서는 건너뛴다)
+    setInterval(() => {
+      if (document.hidden) return;
+      const s = S().s;
+      if (!s || !s.partner) return;
+      S().tickNeeds(s.partner, Date.now());
+      S().ensureQuests();
+      S().syncDayGift();
+      S().save();
+      syncHud();
+    }, 60000);
+
+    window.addEventListener('visibilitychange', () => {
+      const visible = document.visibilityState === 'visible';
+      document.body.classList.toggle('app-hidden', !visible);
+      if (visible) {
+        const s = S().s;
+        if (s && s.partner) {
+          const st = S().settleOffline();
+          if (st && st.hours > 0.05) {
+            const careMsg = st.careExp > 0 ? ` 돌보기 보상 +${st.careExp} EXP${st.careLevels ? ' (Lv.' + st.lvAfter + ')' : ''}` : '';
+            global.UI.toast(`파트너가 기다리고 있었어요${careMsg}`, 'good', 3000);
+          }
+          if (global.UI.Tabs.current === 'home') global.Screens.home();
+        }
+        // 부화가 끝난 알 알림 (돌아올 때마다 반복하지 않고 새로 준비된 것만)
+        const readyEgg = S().hatchReadyCount();
+        if (readyEgg > __eggNotified && global.UI.Tabs.current !== 'gacha') {
+          global.UI.toast(`🥚 알 ${readyEgg}개가 부화할 준비가 되었어요! 가챠 탭에서 확인하세요`, 'good', 3200);
+        }
+        __eggNotified = readyEgg;
+        syncHud();
+      } else {
+        S().save();
+        if (global.UI && global.UI.FX) global.UI.FX.stopLoop();
+      }
+    });
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      global.__deferredPrompt = e;
+      const btn = document.getElementById('btnInstall');
+      if (btn) btn.hidden = false;
+    });
+    window.addEventListener('appinstalled', () => {
+      global.UI.toast('홈 화면에 추가되었습니다!', 'good');
+    });
+  }
+
+  /* ---------------- 부트 ---------------- */
+  async function boot() {
+    makeStars();
+    guardZoom();
+    bindGlobal();
+    try {
+      await Data.load();
+    } catch (err) {
+      document.getElementById('boot').innerHTML = `<div style="text-align:center;padding:24px;line-height:1.7">
+        <p style="font-size:16px;font-weight:800">도감 데이터를 열 수 없습니다</p>
+        <p style="font-size:12.5px;color:#a7aecb;margin-top:8px">${err.message}<br>로컬 서버로 실행했는지 확인해 주세요.</p></div>`;
+      console.error(err);
+      return;
+    }
+    S().load();
+    Data.setArtMode((S().s.settings && S().s.settings.artMode) || 'showdown');
+    global.UI.applyBgfx(!!(S().s.settings && S().s.settings.bgfx));
+    /* 9차 패치 — 발열 절감(저전력 연출) 기본 켜짐
+       13차 패치 — 기본 절전 / ❄️ 초절전 2단계 (세이브의 ecoMode, 예전 lowPower 호환) */
+    global.UI.applyEcoMode(S().ecoMode());
+    if (global.SFX) global.SFX.init();
+    if (global.BGM) global.BGM.init();
+    global.UI.FX.init();
+
+    if (S().s.flags.started && S().s.partner) {
+      enterApp(false);
+    } else {
+      document.getElementById('boot').classList.add('gone');
+      document.getElementById('scr-onboard').classList.add('active');
+      renderStarters();
+    }
+
+    // 서비스 워커
+    if ('serviceWorker' in navigator) {
+      try {
+        await navigator.serviceWorker.register('sw.js');
+      } catch (e) {
+        console.warn('SW 등록 실패 (http:// 로 실행하면 정상 동작합니다)', e);
+      }
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', boot);
+  document.addEventListener('contextmenu', (e) => { if (e.target.tagName === 'IMG') e.preventDefault(); });
+})(window);
