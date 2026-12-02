@@ -533,7 +533,7 @@
       const catchCp = S().cpOf(c).cp;
       showBattleResult({
         title: `${mon.name} 포획!`,
-        sub: `${field.name}에서 만난 Lv.${e.lv} ${mon.name}이(가) 새 친구가 되었어요.`,
+        sub: `${field.name}에서 만난 Lv.${e.lv} ${mon.name}이(가) 새 친구가 되었어요.` + (e.lv > 100 ? ` (포획 상한 Lv.100으로 함께해요)` : ''),
         art: { id: c.id, shiny: c.shiny },
         badge: `${global.UI.ivBadge(c.iv)}<span class="iv-badge" style="background:rgba(255,255,255,.12);color:#fff">CP ${catchCp.toLocaleString('ko-KR')}</span>${c.shiny ? '<span class="iv-badge" style="background:linear-gradient(135deg,#ffe17a,#ff9de2);color:#20143a">✦ 이로치</span>' : ''}`,
         /* 14차 패치 — 개체값과 CP 는 위 배지에만 표시한다 (아래 보상 칩에서 중복 제거) */

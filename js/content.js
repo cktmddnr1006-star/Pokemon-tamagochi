@@ -99,7 +99,7 @@
     },
     /** 0 → to단계 총 비용 (기본 to = MAX) — 같은 포켓몬 수(mons)도 합산한다 */
     total(to) {
-      const end = clamp(to || ENHANCE.MAX, 0, ENHANCE.MAX);
+      const end = clamp(to === undefined || to === null ? ENHANCE.MAX : to, 0, ENHANCE.MAX);
       const t = { coins: 0, candy: 0, stardust: 0, mons: 0 };
       for (let n = 0; n < end; n++) {
         const c = ENHANCE.cost(n);
