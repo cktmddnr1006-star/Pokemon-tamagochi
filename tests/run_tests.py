@@ -375,8 +375,8 @@ def main():
             srv_bad.append("2인 체력 배율 %.2f (2.3~2.8 밖)" % ratio)
         if r2["hp"] != r2["maxHp"]:
             srv_bad.append("합류 시 보스 HP가 새 최대치로 다시 차지 않음")
-        if r2["bossLv"] != 85:      # 3성 보스 상한(Lv.85) — 100+8 = 108 → 85
-            srv_bad.append("2인 보스 Lv 기대 85, 실제 %s" % r2["bossLv"])
+        if r2["bossLv"] != 108:      # 17차 — 3성 보스 상한 Lv.210 이라 100+8 = 108 그대로
+            srv_bad.append("2인 보스 Lv 기대 108, 실제 %s" % r2["bossLv"])
         if not r2.get("duo") or abs(r2["duo"]["mul"] - ratio) > 0.01:
             srv_bad.append("duo 배율이 실제 체력비와 다름 %s vs %.2f" % (r2.get("duo"), ratio))
         if not any("난이도 조정" in x["text"] for x in r2["log"]):
@@ -1028,10 +1028,8 @@ def main():
         if need not in css16:
             p16_bad.append("style.css " + need + " 누락")
     # (5) 버전 · 문서
-    if "const VERSION = 'v1.0.22'" not in read("sw.js"):
-        p16_bad.append("sw.js VERSION 이 v1.0.22 가 아님")
-    if CURV != "v1.0.22":
-        p16_bad.append("현재 버전이 v1.0.22 가 아님 (%s)" % CURV)
+    if not re.match(r"^v1\.0\.(2[2-9]|[3-9]\d)$", CURV):
+        p16_bad.append("현재 버전이 v1.0.22 이상이 아님 (%s)" % CURV)
     if html12.count("?v=" + CURN) < 12:
         p16_bad.append("index.html ?v=%s 링크 부족" % CURN)
     if "16차 패치 (v1.0.22)" not in readme16 or "최신 패치 적용" not in readme16:
@@ -1041,6 +1039,98 @@ def main():
     print("  16차 항목:", "모두 확인" if not p16_bad else "문제 " + ", ".join(p16_bad))
     if p16_bad:
         missing.append("16차 정적 검사")
+
+    # ---- 17차 패치 정적 검사 (Lv.200 · 난이도 · 연습상대 제거 · TSSR 자동 100연차 · 알 정리) ----
+    print("\n[17차 패치 정적 검사]")
+    p17_bad = []
+    st17 = read("js/state.js")
+    dt17 = read("js/data.js")
+    ct17 = read("js/content.js")
+    gc17 = read("js/gacha.js")
+    scr17 = read("js/screens.js")
+    css17 = read("css/style.css")
+    csrv17 = read("tools/coop_server.py")
+    readme17 = read("README.md")
+    guide17 = read("사용법_Mac.md")
+    # (1) 레벨 상한
+    for need in ["const MAX_LV = 200", "const RARE_CANDY_LV_CAP = 100",
+                 "if (n <= 100) return Math.floor(10 * Math.pow(n, 1.6)) + 20 * n",
+                 "Math.floor(EXP_100 * (1 + 0.0025 * (n - 100)))",
+                 "while (c.lv < MAX_LV", "clamp(opts.level || 5, 1, MAX_LV)",
+                 "const lvMul = 0.30 + 0.70 * (Math.max(1, Math.min(MAX_LV, c.lv || 1)) / 100)",
+                 "const cap = info.level ? RARE_CANDY_LV_CAP : MAX_LV",
+                 "'Lv.100부터는 이상한 사탕을 쓸 수 없어요'",
+                 "MAX_LV, RARE_CANDY_LV_CAP"]:
+        if need not in st17:
+            p17_bad.append("state.js " + need + " 누락")
+    if "while (c.lv < 100" in st17 or "c.lv = Math.min(100" in st17:
+        p17_bad.append("state.js 옛 Lv.100 클램프 잔여")
+    # (2) 난이도 — 레이드·콜로세움·챌린지·협동
+    for need in ["lvMax: 120,", "lvMin: 18, lvMax: 210,", "lvMin: 40, lvMax: 230,"]:
+        if need not in dt17:
+            p17_bad.append("data.js RAID " + need + " 누락")
+    if "bossLv: 225, minionLv: 215" not in dt17:
+        p17_bad.append("data.js COLOSSEUM Lv.225/215 아님")
+    for need in ["lvMax: 140", "lvMax: 170", "lvMax: 200", "lvMin: 220, lvMax: 240"]:
+        if need not in ct17:
+            p17_bad.append("content.js CH_TIERS " + need + " 누락")
+    if "TIER_LV = {1: (5, 120), 3: (18, 210), 5: (40, 230)}" not in csrv17 or "MAX_LV = 200" not in csrv17:
+        p17_bad.append("coop_server.py TIER_LV/MAX_LV 불일치")
+    if "min(240, int(body.get('bossLv')" not in csrv17:
+        p17_bad.append("coop_server.py 보스 Lv 상한 240 아님")
+    # (3) 새 탐험지·배틀 3개씩
+    for need in ["id: 'abyss'", "lv: [115, 140]", "id: 'zenith'", "lv: [145, 175]", "id: 'eternal'", "lv: [180, 200]"]:
+        if need not in dt17:
+            p17_bad.append("data.js 새 탐험지 " + need + " 누락")
+    for need in ["id: 'g_rocket'", "id: 'g_league'", "id: 'g_world'", "party: 6"]:
+        if need not in dt17:
+            p17_bad.append("data.js 새 배틀 " + need + " 누락")
+    if dt17.count("party:") < 3:
+        p17_bad.append("data.js 새 배틀 party 설정 부족")
+    # (4) 연습상대 제거
+    if "const TRAINERS" in dt17 or "FIELDS, TRAINERS" in dt17:
+        p17_bad.append("data.js 에 TRAINERS 잔여")
+    for gone in ["data-trainer", '<h3>연습 상대</h3>', "GameData.TRAINERS"]:
+        if gone in scr17:
+            p17_bad.append("screens.js 에 연습상대 코드 잔여: " + gone)
+    if "const partyN = Math.max(1, Math.min(6, t.party || 3))" not in scr17:
+        p17_bad.append("screens.js 관장 파티 인원(party) 미반영")
+    # (5) TSSR 자동 100연차
+    for need in ["function tssrChaseFlow", "TSSR 나올 때까지 100연차", "data-pull=\"tssr\"",
+                 "if (r.rarity === 'TSSR') st.tssr.push(r)", "id=\"tcStop\"", "TSSR 획득!",
+                 "100연차 종료"]:
+        if need not in scr17:
+            p17_bad.append("screens.js TSSR 자동 " + need + " 누락")
+    for need in [".gx-btn.tssr-chase", ".tc-sheet", ".tc-bar"]:
+        if need not in css17:
+            p17_bad.append("style.css " + need + " 누락")
+    # (6) 알 정리
+    if "egg-normal" in gc17.split("const POOL_ITEMS")[1].split("const ACC_BASE_WEIGHT")[0] or \
+            "egg-rare" in gc17.split("const POOL_ITEMS")[1].split("const ACC_BASE_WEIGHT")[0]:
+        p17_bad.append("gacha.js POOL_ITEMS 에 일반·레어 알 잔여")
+    if "kind: 'normal', name: '일반 알'" not in gc17 or "kind: 'rare', name: '레어 알'" not in gc17:
+        p17_bad.append("gacha.js EGGS 정의(기존 세이브 호환) 누락")
+    for need in ["'egg-normal'", "'egg-rare'"]:
+        if need in ct17:
+            p17_bad.append("content.js 보상에 " + need + " 잔여")
+    if "Math.random() < 0.07" in scr17 and "eggDrop = null" not in scr17:
+        p17_bad.append("screens.js 야생 알 드랍 잔여")
+    if "'egg-rare' : 'egg-normal'" in scr17:
+        p17_bad.append("screens.js 일반/레어 알 드랍 잔여")
+    # (7) 버전·문서
+    if "const VERSION = 'v1.0.23'" not in read("sw.js"):
+        p17_bad.append("sw.js VERSION 이 v1.0.23 이 아님")
+    if CURV != "v1.0.23":
+        p17_bad.append("현재 버전이 v1.0.23 이 아님 (%s)" % CURV)
+    if html12.count("?v=" + CURN) < 12:
+        p17_bad.append("index.html ?v=%s 링크 부족" % CURN)
+    if "17차 패치 (v1.0.23)" not in readme17 or "Lv.200" not in readme17:
+        p17_bad.append("README.md 17차 패치/Lv.200 설명 누락")
+    if "17차 패치" not in guide17 or "TSSR 나올 때까지 100연차" not in guide17:
+        p17_bad.append("사용법_Mac.md 17차 패치 안내 누락")
+    print("  17차 항목:", "모두 확인" if not p17_bad else "문제 " + ", ".join(p17_bad))
+    if p17_bad:
+        missing.append("17차 정적 검사")
 
     # ---- 7차 패치: 절전 모드 수면 이미지 (스타팅 27 + 피카추·이부이 = 29종, 1장 = 1마리) ----
     import hashlib

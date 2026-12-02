@@ -2,7 +2,7 @@
    sw.js — 포켓몬 다마고치 서비스 워커
    앱 셸은 설치 시 선캐시, 공식 아트워크는 런타임 캐시(LRU 700장)
    ========================================================================== */
-const VERSION = 'v1.0.22';
+const VERSION = 'v1.0.23';
 const SHELL = 'ptm-shell-' + VERSION;
 const ART = 'ptm-art-' + VERSION;
 

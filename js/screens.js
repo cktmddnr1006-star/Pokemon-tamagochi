@@ -569,9 +569,8 @@
       if (dropN) S().addItem('poke-ball', dropN);
       const candy = Math.random() < 0.12 ? (Math.random() < 0.5 ? 'exp-candy-s' : 'rare-candy') : null;
       if (candy) S().addItem(candy, 1);
-      // 낮은 확률로 알 드랍 (탐험 승리)
-      const eggDrop = Math.random() < 0.07 ? (Math.random() < 0.2 ? 'egg-rare' : 'egg-normal') : null;
-      if (eggDrop) S().addEgg(eggDrop);
+      /* 17차 패치 — 일반 알·레어 알을 전투 보상 풀에서 제거 (야생 승리 알 드랍 없음) */
+      const eggDrop = null;
       S().questAdd('battleWin', 1);
       S().save();
       eggBoostOnWin();
@@ -624,24 +623,11 @@
     const el = document.getElementById('scr-battle');
     const tLv = s.trainer.level;
     const cleared = s.cleared || {};
+    /* 17차 패치 — 배틀 탭의 연습 상대 섹션을 통째로 제거했다.
+       이제 배틀 탭은 체육관 관장(그리고 Lv.100~200 구간의 새 최고 난이도)만 보여준다. */
     el.innerHTML = `<div class="wrap">
       <div class="sec-head"><div><h2>배틀</h2><p>상성과 레벨을 믿고 도전하세요.</p></div>
         <div class="idx">${Object.keys(cleared).length} 승</div></div>
-
-      <div class="gym-tier"><h3>연습 상대</h3><div class="t-line"></div></div>
-      ${GameData.TRAINERS.map(t => {
-        const locked = (s.partner ? s.partner.lv : 1) < t.unlock;
-        const done = cleared[t.id];
-        return `<div class="trainer-row" data-trainer="${t.id}">
-          <div class="tr-ava">${t.emoji}</div>
-          <div class="tr-info">
-            <div class="tr-name">${t.name} <span class="chip" style="font-size:9px">${t.tier}</span></div>
-            <div class="tr-sub">Lv.${t.team[0].lv}~${t.team[t.team.length - 1].lv} · ${t.team.length}마리 · ${t.desc}</div>
-            <div class="tr-reward">${coin()} ${t.reward.coins} · EXP ${t.reward.exp} · ${Data.itemName(t.reward.item)} ×${t.reward.n}</div>
-          </div>
-          <div class="tr-go ${locked ? 'done' : ''}">${locked ? 'Lv.' + t.unlock : done ? '재도전' : '도전'}</div>
-        </div>`;
-      }).join('')}
 
       <div class="gym-tier"><h3>체육관 관장</h3><div class="t-line"></div></div>
       ${GameData.GYMS.map((g, i) => {
@@ -654,24 +640,21 @@
           <div class="tr-info">
             <div class="tr-name">${g.name} <span class="chip type" style="background:${PType.color(g.type)};font-size:9px">${PType.ko(g.type)}</span></div>
             <div class="tr-sub">${g.gym} · Lv.${g.lv} · ${g.team.map(m => Data.name(m.id)).join(', ')}</div>
-            <div class="tr-reward">${coin()} ${g.reward.coins} · EXP ${g.reward.exp} · ${Data.itemName(g.reward.item)} ×${g.reward.n}</div>
+            <div class="tr-reward">${coin()} ${g.reward.coins.toLocaleString('ko-KR')} · EXP ${g.reward.exp.toLocaleString('ko-KR')} · ${Data.itemName(g.reward.item)} ×${g.reward.n}</div>
           </div>
           <div class="tr-go ${unlocked ? '' : 'done'}">${!unlocked ? '잠김' : done ? '재도전' : '도전'}</div>
         </div>`;
       }).join('')}
-      <p class="hint">체육관은 이전 관장을 이기면 열립니다 · 보상으로 진화의돌을 얻을 수 있어요.</p>
+      <p class="hint">체육관은 이전 관장을 이기면 열립니다 · 보상으로 진화의돌을 얻을 수 있어요.<br>Lv.100 이후에는 <b>로켓단 두목 · 사천왕 · 세계 챔피언</b>이 이어집니다.</p>
     </div>`;
 
-    el.querySelectorAll('[data-trainer]').forEach(n => n.onclick = () => {
-      const t = GameData.TRAINERS.find(x => x.id === n.dataset.trainer);
-      if ((S().s.partner ? S().s.partner.lv : 1) < t.unlock) return toast(`파트너 Lv.${t.unlock} 이상 필요해요`, 'warn');
-      startTrainer(t);
-    });
-    el.querySelectorAll('[data-gym]').forEach(n => n.onclick = () => {
-      const g = GameData.GYMS.find(x => x.id === n.dataset.gym);
-      const i = GameData.GYMS.indexOf(g);
-      if (i > 0 && !(S().s.cleared || {})[GameData.GYMS[i - 1].id]) return toast('이전 관장을 먼저 이겨 주세요', 'warn');
-      startTrainer(g, true);
+    el.querySelectorAll('[data-gym]').forEach(n => {
+      n.onclick = () => {
+        const g = GameData.GYMS.find(x => x.id === n.dataset.gym);
+        const i = GameData.GYMS.indexOf(g);
+        if (i > 0 && !(S().s.cleared || {})[GameData.GYMS[i - 1].id]) return toast('이전 관장을 먼저 이겨 주세요', 'warn');
+        startTrainer(g, true);
+      };
     });
   };
 
@@ -683,7 +666,10 @@
       chainStop();
       return toast('파트너가 너무 지쳐 있어요. 파티 전체 회복 후 도전해 주세요.', 'warn', 3000);
     }
-    const team = S().sortTeamByCp(teamFor(3));   // 7차 패치 — CP 최고가 선봉
+    /* 17차 패치 — 관장의 party(기본 3)만큼 내 파티도 함께 출전한다.
+       (세계 챔피언처럼 6마리 관장은 내 6마리와 겨룸) */
+    const partyN = Math.max(1, Math.min(6, t.party || 3));
+    const team = S().sortTeamByCp(teamFor(partyN));   // 7차 패치 — CP 최고가 선봉
     // 배틀에서 마주친 상대도 도감에 '조우'로 기록된다
     (t.team || []).forEach(m => S().see(m.id));
     S().questAdd('battle', 1);
@@ -702,8 +688,6 @@
       onFinish: (b) => trainerFinish(b, t, isGym, o),
       onClose: () => { chainStop(); Screens.battle(); }
     });
-    if (o.auto && b) b.__autoChain = true;
-    return b;
   }
 
   function trainerFinish(b, t, isGym, o) {
@@ -724,7 +708,7 @@
       const candy = isGym ? 'exp-candy-s' : (Math.random() < 0.35 ? 'exp-candy-s' : null);
       if (candy) S().addItem(candy, 1);
       const tr = S().addTrainerExp(Math.round(t.reward.exp / 2));
-      const exps = grantExp([S().s.partner].filter(Boolean).concat(teamFor(3).slice(1)), t.reward.exp);
+      const exps = grantExp([S().s.partner].filter(Boolean).concat(teamFor(Math.max(1, Math.min(6, t.party || 3))).slice(1)), t.reward.exp);
       const expGain = exps.length ? exps[0].gain : 0;
       const lvUps = exps.filter(x => x.levels > 0);
       S().questAdd('battleWin', 1);
@@ -1137,7 +1121,8 @@
     S().addItem(stone, 1);
     const candy = Math.random() < 0.45 ? 'exp-candy-s' : (Math.random() < 0.4 ? 'rare-candy' : null);
     if (candy) S().addItem(candy, 1);
-    const raidEgg = Math.random() < 0.3 ? (Math.random() < 0.3 ? 'egg-rare' : 'egg-normal') : null;
+    /* 17차 패치 — 일반/레어 알 제거: 레이드 알 보상은 스페셜 알(10%)만 남긴다 */
+    const raidEgg = Math.random() < 0.10 ? 'egg-special' : null;
     if (raidEgg) S().addEgg(raidEgg);
     S().s.raid.wins = (S().s.raid.wins || 0) + 1;
     S().questAdd('raidWin', 1);
@@ -1726,7 +1711,8 @@
     S().addCoins(coins);
     t.reward.items.forEach(p => S().addItem(p[0], p[1]));
     if (t.reward.tickets) S().addTickets(t.reward.tickets);
-    const chEgg = Math.random() < 0.35 ? (t.key === 'legend' ? 'egg-special' : 'egg-rare') : null;
+    /* 17차 패치 — 일반/레어 알 제거: 10성 챌린지만 스페셜 알(35%) */
+    const chEgg = Math.random() < 0.35 && t.key === 'legend' ? 'egg-special' : null;
     if (chEgg) S().addEgg(chEgg);
     S().challengeClear(key);
     S().questAdd('battleWin', 1);
@@ -3162,10 +3148,15 @@
         const n = S().itemCount(id);
         const useful = S().maxUsefulQty(c, id);
         const cap = Math.min(n, useful);
+        /* 17차 패치 — 이상한사탕은 Lv.100 까지, 경험치사탕은 Lv.200 까지 */
+        const lim = info.level ? 100 : (S().MAX_LV || 200);
+        const note = c.lv >= lim
+          ? (info.level ? ' · Lv.100부터는 사용 불가' : ' · 최고 레벨')
+          : (n ? ` · 최대 ${cap}개 (Lv.${lim}까지)` : '');
         return `<button class="row candy ${cap ? '' : 'off'}" data-feed="${id}" ${cap ? '' : 'disabled'}>
           <div class="thumb" style="font-size:20px">${info.icon || '🍬'}</div>
           <div class="grow"><div class="r-title">${Data.itemName(id)} <span style="font-size:11px;color:var(--ink-mute)">×${n}</span></div>
-          <div class="r-sub">${info.desc || ''}${c.lv >= 100 ? ' · 최고 레벨' : n ? ` · 최대 ${cap}개 (Lv.100까지)` : ''}</div></div>
+          <div class="r-sub">${info.desc || ''}${note}</div></div>
           <div class="r-right"><span class="chip" style="font-size:9.5px">${cap ? '수량 선택' : n ? '낭비 없음' : '없음'}</span></div>
         </button>`;
       }).join('')}</div>
@@ -3593,6 +3584,7 @@
     let qty = Math.min(max, 1);
     const lv0 = c.lv;
     const lvlType = !!info.level;
+    const lim = lvlType ? 100 : (S().MAX_LV || 200);
     const per = info.exp || 0;
 
     const html = `<div class="sheet-grip"></div>
@@ -3608,7 +3600,7 @@
         <button data-q="5">+5</button><button data-q="10">+10</button>
         <button data-q="max">최대 ${max}</button>
       </div>
-      <div class="qty-note">보유 ${own}개 · Lv.100 상한을 넘기지 않게 최대 <b>${max}</b>개까지 쓸 수 있어요 (남는 사탕은 보관)</div>
+      <div class="qty-note">보유 ${own}개 · Lv.${lim} 상한을 넘기지 않게 최대 <b>${max}</b>개까지 쓸 수 있어요 (남는 사탕은 보관)${lvlType ? ' · 이상한 사탕은 Lv.100부터 쓸 수 없어요' : ''}</div>
       <div style="display:grid;gap:8px;margin-top:14px">
         <button class="btn primary wide" id="feedGo" ${max ? '' : 'disabled'}>${qty}개 먹이기</button>
         <button class="btn ghost wide" id="feedAll" ${max ? '' : 'disabled'}>모두 먹이기 (${max}개)</button>
@@ -3625,7 +3617,7 @@
         if (input) input.value = String(qty);
         if (sum) {
           sum.innerHTML = lvlType
-            ? `<b>Lv.${lv0}</b><span>→</span><b>Lv.${Math.min(100, lv0 + qty)}</b><em>${qty ? `${qty}개 사용` : '수량을 골라 주세요'}</em>`
+            ? `<b>Lv.${lv0}</b><span>→</span><b>Lv.${Math.min(lim, lv0 + qty)}</b><em>${qty ? `${qty}개 사용` : '수량을 골라 주세요'}</em>`
             : `<b>EXP +${(qty * per).toLocaleString('ko-KR')}</b><em>${qty}개 × ${per.toLocaleString('ko-KR')} · 낭비 없이 최대 ${useful}개까지</em>`;
         }
         if (go) { go.textContent = `${qty}개 먹이기`; go.disabled = qty <= 0; }
@@ -4446,6 +4438,117 @@
     global.UI.syncHud();
   }
 
+  /* ======================================================================
+     17차 패치 — 'TSSR 나올 때까지 100연차' 자동 연속 뽑기
+       · 100연차를 TSSR 등급이 1개라도 나올 때까지 반복한다.
+       · TSSR이 나오거나 코인·티켓이 바닥나거나 [중지]를 누르면 바로 멈춘다.
+       · 실제 뽑기는 State.pullGacha(100) 그대로 — 결과 지급·천장·퀘스트가 동일하다.
+     ====================================================================== */
+  async function tssrChaseFlow() {
+    const G = GX();
+    const cost = S().gachaCost(100);
+    const can = S().canPull(100);
+    if (!can.ok) {
+      return toast(`코인이나 가챠 티켓이 부족해요 — 100연차 ${cost.coins.toLocaleString('ko-KR')}코인 필요`, 'warn');
+    }
+    /* 100연차 1회에 TSSR이 하나라도 나올 확률 1-(1-p)^100 ≈ 4.9% → 평균 약 20회 */
+    const pOne = 1 - Math.pow(1 - G.RARITY_RATE.TSSR, 100);
+    const expRuns = Math.max(1, Math.round(1 / pOne));
+    const ok = await global.UI.confirmBox(
+      `TSSR이 나올 때까지 100연차를 자동으로 반복합니다.\n\n` +
+      `· 1회 ${cost.coins.toLocaleString('ko-KR')}코인 (또는 가챠 티켓 100장)\n` +
+      `· TSSR이 1개라도 나오면 즉시 멈춥니다\n` +
+      `· 평균 약 ${expRuns}회(약 ${(expRuns * cost.coins).toLocaleString('ko-KR')}코인)지만 운에 따라 더 들 수 있어요\n` +
+      `· 코인·티켓이 부족해지면 자동으로 멈춥니다\n\n진행 중에도 [중지] 버튼으로 바로 멈출 수 있어요.`, 'TSSR 자동 100연차');
+    if (!ok) return;
+
+    const st = { runs: 0, pulls: 0, coins: 0, tickets: 0, tssr: [], ssr: [], sr: 0, found: false, stopped: false };
+    const layer = document.createElement('div');
+    layer.className = 'gx-layer tc-layer';
+    layer.innerHTML = `<div class="tc-sheet">
+      <div class="tc-head"><h3>TSSR 나올 때까지 100연차</h3></div>
+      <div class="tc-count" data-tc-runs>0회</div>
+      <div class="tc-bar"><i data-tc-bar style="width:0%"></i></div>
+      <div class="tc-stats" data-tc-stats></div>
+      <p class="tc-note">100연차는 20% 할인 · 천장 ${Math.floor(100 / G.PITY)}회 확정 · TSSR은 천장에 없음</p>
+      <button class="btn ghost wide" id="tcStop" style="margin-top:10px">중지</button>
+    </div>`;
+    document.body.appendChild(layer);
+    const runsEl = layer.querySelector('[data-tc-runs]');
+    const barEl = layer.querySelector('[data-tc-bar]');
+    const statsEl = layer.querySelector('[data-tc-stats]');
+    const stopBtn = layer.querySelector('#tcStop');
+    if (stopBtn) stopBtn.onclick = () => { st.stopped = true; stopBtn.disabled = true; stopBtn.textContent = '멈추는 중…'; };
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const paint = () => {
+      if (runsEl) runsEl.textContent = `${st.runs}회 (${st.pulls.toLocaleString('ko-KR')}뽑기)`;
+      if (barEl) {
+        const pct = Math.min(100, Math.round(st.runs / expRuns * 100));
+        barEl.style.width = pct + '%';
+      }
+      if (statsEl) {
+        const spent = [`${st.coins.toLocaleString('ko-KR')}코인`].concat(st.tickets ? [`티켓 ${st.tickets}장`] : []);
+        statsEl.innerHTML = `<div class="tc-row"><b>소모</b><span>${spent.join(' + ')}</span></div>` +
+          `<div class="tc-row"><b>TSSR</b><span class="tc-tssr">${st.tssr.length}개</span></div>` +
+          `<div class="tc-row"><b>SSR</b><span>${st.ssr.length}개</span></div>` +
+          `<div class="tc-row"><b>SR</b><span>${st.sr}개</span></div>`;
+      }
+    };
+    paint();
+    let guard = 0;
+    while (guard++ < 500) {
+      if (st.stopped) break;
+      const c = S().canPull(100);
+      if (!c.ok) break;
+      const res = S().pullGacha(100);
+      if (!res.ok) break;
+      st.runs += 1;
+      st.pulls += 100;
+      if (res.paid === 'ticket') st.tickets += 100;
+      else st.coins += res.cost;
+      (res.results || []).forEach((r) => {
+        if (r.rarity === 'TSSR') st.tssr.push(r);
+        else if (r.rarity === 'SSR') st.ssr.push(r);
+        else if (r.rarity === 'SR') st.sr += 1;
+      });
+      global.UI.syncHud();
+      if (st.tssr.length) { st.found = true; paint(); break; }
+      paint();
+      await wait(240);
+    }
+    if (global.SFX) global.SFX.reveal(st.tssr.length ? 'TSSR' : 'SSR');
+    global.UI.syncHud();
+    global.UI.checkQuestToast();
+
+    const rows = (list, limit) => list.slice(0, limit).map((r) => `<div class="tc-line rarity-${r.rarity}">
+      <span class="tc-line-art">${accEntryHtml(r)}</span>
+      <span class="tc-line-n">${r.name}</span>
+      <span class="tc-line-r">${r.rarity}</span>
+    </div>`).join('');
+    const more = (n, limit) => (n > limit ? `<p class="tc-more">… 외 ${n - limit}개</p>` : '');
+    const stopWhy = st.found ? 'TSSR 등장!' : (st.stopped ? '사용자가 중지했어요' : '코인·가챠 티켓이 부족해 멈췄어요');
+    const spentTxt = [`${st.coins.toLocaleString('ko-KR')}코인`].concat(st.tickets ? [`티켓 ${st.tickets}장`] : []).join(' + ');
+    const close = () => { layer.remove(); Screens.gacha(); global.UI.syncHud(); global.UI.refreshHome(); };
+    layer.innerHTML = `<div class="tc-sheet tc-done">
+      <div class="tc-head"><h3>${st.found ? 'TSSR 획득!' : '자동 100연차 종료'}</h3><span>${stopWhy}</span></div>
+      <div class="tc-sum">
+        <div><b>${st.runs}</b><span>100연차</span></div>
+        <div><b>${st.pulls.toLocaleString('ko-KR')}</b><span>뽑기</span></div>
+        <div><b>${st.tssr.length}</b><span>TSSR</span></div>
+        <div><b>${st.ssr.length}</b><span>SSR</span></div>
+      </div>
+      <p class="tc-spent">소모 ${spentTxt}</p>
+      ${st.tssr.length ? `<h4 class="tc-h4">TSSR</h4>${rows(st.tssr, 12)}${more(st.tssr.length, 12)}` : ''}
+      ${st.ssr.length ? `<h4 class="tc-h4">SSR</h4>${rows(st.ssr, 12)}${more(st.ssr.length, 12)}` : ''}
+      ${!st.tssr.length && !st.ssr.length ? '<p class="sheet-sub">이번에는 TSSR·SSR이 나오지 않았어요.</p>' : ''}
+      <button class="btn primary wide" id="tcOk" style="margin-top:12px">확인</button>
+    </div>`;
+    const okBtn = layer.querySelector('#tcOk');
+    if (okBtn) okBtn.onclick = close;
+    layer.onclick = (e) => { if (e.target === layer) close(); };
+    return st;
+  }
+
   const EGG_ORDER = ['mythic', 'special', 'rare', 'normal'];
 
   Screens.gacha = function () {
@@ -4541,6 +4644,11 @@
           <span class="gb-c">${cost100.ticketHave >= 100 ? '🎟️ 100장' : `${cost100.coins.toLocaleString('ko-KR')}${coin()}`}</span>
           <span class="gb-s">대량 결과 요약 · 천장 ${Math.floor(100 / G.PITY)}회 확정</span>
         </button>
+        <button class="gx-btn tssr-chase" data-pull="tssr">
+          <span class="gb-t">TSSR 나올 때까지 100연차</span>
+          <span class="gb-c">1회 ${cost100.coins.toLocaleString('ko-KR')}${coin()} · 자동 반복</span>
+          <span class="gb-s">TSSR 1개 나오면 즉시 멈춤 · 진행 중 중지 버튼</span>
+        </button>
       </div>
       <div class="gx-links">
         <button class="gx-link" id="gxRates">📊 배출 확률표</button>
@@ -4553,7 +4661,7 @@
         <p>${eggTotal ? `보유 알 <b>${eggTotal}</b>개 (무제한) · 부화장치 ${busyN}/${slotN}칸 사용 중` : '아직 알이 없어요 · 개수 제한 없이 보관'}</p></div>
         ${readyN ? `<div class="idx" style="color:#7dffb0">부화 준비 ${readyN}</div>` : ''}</div>
       ${eggTotal ? `<p class="hint" style="margin-top:2px">필요 없는 알은 <b>판매</b>로 코인으로 바꿀 수 있어요 (부화 중인 알 제외).</p>` : ''}
-      ${eggRows || `<p class="hint" style="margin-top:6px">가챠·탐험 승리·일일 퀘스트·출석 보상으로 알을 얻을 수 있어요.</p>`}
+      ${eggRows || `<p class="hint" style="margin-top:6px">가챠 · 레이드 승리 · 10성 챌린지 보상으로 알을 얻을 수 있어요.</p>`}
 
       <div class="sec-head" style="margin-top:18px"><div><h2 style="font-size:17px">부화장치</h2>
         <p>실시간으로 줄어들고, 배틀 1승마다 1~2분 단축!</p></div>
@@ -4563,7 +4671,10 @@
       <p class="hint">앱을 꺼 두어도 실제 시간으로 부화가 진행돼요.<br>부화한 포켓몬은 <b>IV 10~31</b>이 보장되고, 스페셜 알은 이로치 확률이 1/16!</p>
     </div>`;
 
-    el.querySelectorAll('[data-pull]').forEach(n => n.onclick = () => gachaPull(+n.dataset.pull));
+    el.querySelectorAll('[data-pull]').forEach(n => n.onclick = () => {
+      if (n.dataset.pull === 'tssr') return tssrChaseFlow();
+      gachaPull(+n.dataset.pull);
+    });
     const haBtn = el.querySelector('#hatchAll');
     if (haBtn) haBtn.onclick = () => hatchAllFlow();
     const rates = el.querySelector('#gxRates');

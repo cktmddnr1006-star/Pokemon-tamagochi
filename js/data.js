@@ -193,6 +193,7 @@
     'exp-candy-l': '경험치사탕 L',
     'evo-candy': '특수진화사탕',
     'poke-candy': '포켓몬 사탕',
+    'link-cable': '연결의끈',
     'stardust': '별의모래',
     'egg-normal': '일반 알',
     'egg-rare': '레어 알',
@@ -319,6 +320,27 @@
       types: ALL_TYPES.slice(), gens: ALL_GENS.slice(), all: true,
       lv: [90, 100], unlock: 70, deco: 890, icon: '👑', bg: 'assets/field-sky.webp',
       legend: true, legendChance: 0.18, tier: 3, tone: '#ffd76a'
+    },
+    /* ---- 17차 패치: Lv.200 시대 — 최고 난이도 다음으로 이어지는 탐험지 3곳 ----
+       · 야생 레벨이 단계별로 올라가고, 그만큼 경험치(레벨 비례)도 함께 커진다.
+       · 전설·환상 등장 확률도 18% → 22% → 26% → 30% 로 조금씩 높아진다. */
+    {
+      id: 'abyss', name: '심연의 회랑', desc: '빛이 닿지 않는 깊이. 발밑에서 오래된 심장이 뛴다.',
+      types: ALL_TYPES.slice(), gens: ALL_GENS.slice(), all: true,
+      lv: [115, 140], unlock: 100, deco: 487, icon: '🕳️', bg: 'assets/field-cave.webp',
+      legend: true, legendChance: 0.22, tier: 4, tone: '#7f6bff'
+    },
+    {
+      id: 'zenith', name: '초월의 성좌', desc: '별자리가 손에 닿는 높이. 시간이 느리게 흐른다.',
+      types: ALL_TYPES.slice(), gens: ALL_GENS.slice(), all: true,
+      lv: [145, 175], unlock: 125, deco: 384, icon: '🌠', bg: 'assets/field-sky.webp',
+      legend: true, legendChance: 0.26, tier: 5, tone: '#5fd7ff'
+    },
+    {
+      id: 'eternal', name: '영원의 왕좌', desc: '모든 길의 끝. 세계가 이 자리에서 숨을 고른다.',
+      types: ALL_TYPES.slice(), gens: ALL_GENS.slice(), all: true,
+      lv: [180, 200], unlock: 160, deco: 493, icon: '🌌', bg: 'assets/field-nightforest.webp',
+      legend: true, legendChance: 0.30, tier: 6, tone: '#ffb347'
     }
   ];
 
@@ -361,33 +383,9 @@
   }
 
   /* ---------------- 트레이너 / 체육관 ---------------- */
-  const TRAINERS = [
-    {
-      id: 't_youngster', name: '꼬마 트레이너', emoji: '🧢', tier: '연습',
-      desc: '반바지가 트레이드마크. 첫 승부 상대로 딱 좋다.',
-      team: [{ id: 19, lv: 7 }, { id: 16, lv: 8 }],
-      reward: { coins: 60, exp: 40, item: 'poke-ball', n: 3 }, unlock: 1
-    },
-    {
-      id: 't_hiker', name: '등산객', emoji: '🥾', tier: '연습',
-      desc: '바위 같은 근성. 방어가 단단한 파티.',
-      team: [{ id: 74, lv: 14 }, { id: 75, lv: 16 }],
-      reward: { coins: 140, exp: 90, item: 'great-ball', n: 2 }, unlock: 8
-    },
-    {
-      id: 't_swimmer', name: '수영 소녀', emoji: '🏊', tier: '연습',
-      desc: '물보라를 가르며 등장. 스피드가 빠르다.',
-      team: [{ id: 118, lv: 18 }, { id: 120, lv: 20 }],
-      reward: { coins: 180, exp: 120, item: 'great-ball', n: 3 }, unlock: 12
-    },
-    {
-      id: 't_ace', name: '엘리트 트레이너', emoji: '🕶️', tier: '연습',
-      desc: '실전파. 상성과 기술을 모두 계산해 온다.',
-      /* 7차 패치 — 최고 연습상대: Lv.133~136 파티로 상향 (Lv.90 부터 도전 가능) */
-      team: [{ id: 143, lv: 133 }, { id: 65, lv: 134 }, { id: 59, lv: 135 }, { id: 112, lv: 136 }],
-      reward: { coins: 460, exp: 340, item: 'hyper-ball', n: 2 }, unlock: 90
-    }
-  ];
+  /* 17차 패치 — 배틀 탭의 '연습 상대(TRAINERS)' 콘텐츠는 제거했다.
+     (화면 카드·진입 경로·보상 풀까지 함께 정리 — 체육관 관장만 남는다)
+     12차 이전 세이브의 cleared 기록(t_*)은 읽기만 하고 쓰지 않는다. */
 
   const GYMS = [
     { id: 'g_brock', name: '브록', gym: '회색시티 체육관', type: 'rock', emoji: '🪨', lv: 19,
@@ -407,7 +405,23 @@
     { id: 'g_champion', name: '챔피언', gym: '석영 고원', type: 'dragon', emoji: '👑', lv: 115,
       /* 7차 패치 — 체육관 최고 난이도: 챔피언 파티를 Lv.109~115 로 상향 */
       team: [{ id: 130, lv: 109 }, { id: 149, lv: 111 }, { id: 6, lv: 113 }, { id: 3, lv: 115 }],
-      reward: { coins: 2900, exp: 2000, item: 'sun-stone', n: 1 } }
+      reward: { coins: 2900, exp: 2000, item: 'sun-stone', n: 1 } },
+    /* ---- 17차 패치: Lv.100~200 구간 최고 난이도 3개 (챔피언 다음) ----
+       · party: 출전 인원 (기본 3) — 상대 팀과 내 파티가 함께 늘어난다
+       · 보상 코인·경험치도 단계에 맞게 크게 올라간다 */
+    { id: 'g_rocket', name: '로켓단 두목', gym: '로켓단 비밀기지', type: 'poison', emoji: '🚀', lv: 134,
+      party: 4,
+      team: [{ id: 89, lv: 130 }, { id: 110, lv: 131 }, { id: 49, lv: 133 }, { id: 149, lv: 136 }],
+      reward: { coins: 9000, exp: 7000, item: 'exp-candy-l', n: 2 } },
+    { id: 'g_league', name: '사천왕', gym: '포켓몬 리그', type: 'fighting', emoji: '⚔️', lv: 165,
+      party: 5,
+      team: [{ id: 448, lv: 158 }, { id: 68, lv: 160 }, { id: 475, lv: 162 }, { id: 445, lv: 164 }, { id: 6, lv: 168 }],
+      reward: { coins: 22000, exp: 18000, item: 'master-ball', n: 1 } },
+    { id: 'g_world', name: '세계 챔피언', gym: '월드 토너먼트', type: 'dragon', emoji: '🏆', lv: 196,
+      party: 6,
+      team: [{ id: 130, lv: 188 }, { id: 373, lv: 190 }, { id: 376, lv: 192 }, { id: 445, lv: 194 },
+             { id: 149, lv: 196 }, { id: 384, lv: 198 }],
+      reward: { coins: 45000, exp: 40000, item: 'master-ball', n: 2 } }
   ];
 
   /* ---------------- 레이드 ---------------- */
@@ -430,26 +444,31 @@
     tiers: {
       1: {
         // 초반 파트너 "1마리"로 편하게 이기는 입문 티어 (스타팅·초반 인기 미진화)
+        // 17차 패치 — Lv.200 시대: 파트너가 강해지면 보스도 따라 올라가되 상한을 Lv.120 로 넓혔다
         label: '1성', stars: '★', party: 1, hpMul: 1.35, turnLimit: 15, rewardCoins: 0, rewardExp: 320,
         passCost: 80, shinyRate: 1 / 64, ivFloor: 10, premier: 5, lvBase: 6,
-        lvStep: -2, lvMin: 5, lvMax: 42,
+        lvStep: -2, lvMin: 5, lvMax: 120,
         enemyDmg: 0.34, playerHpMul: 2.6
       },
       3: {
         // 3마리 파티로 도전하는 중급 티어
+        // 17차 패치 — 상한 85 → 210 (내 파티 최고 레벨 +4)
         label: '3성', stars: '★★★', party: 3, hpMul: 3.6, turnLimit: 18, rewardCoins: 0, rewardExp: 900,
         passCost: 300, shinyRate: 1 / 32, ivFloor: 10, premier: 8, lvBase: 25, lvStep: 4,
+        lvMin: 18, lvMax: 210,
         /* 10차 패치 — 적이 PP 때문에 멈추지 않고 매 턴 공격하게 되어 0.74 → 0.62 로 낮춰
            기존의 '적당한 도전(승률 50~70%)' 난이도를 유지한다 */
         enemyDmg: 0.62, playerHpMul: 1.45
       },
       5: {
         // 5마리 총력전. 전설·환상·600족 (6차 패치 — 더 강력한 보스 · 난이도 상향)
-        // 7차 패치 — 최고 난이도 상향: 보스 레벨 = 내 파티 최고 레벨 + 20 (Lv.100 파티 → Lv.120, 상한 130)
-        //   체력 12배 · 제한 42턴으로 조정해 Lv.100 풀파티 승률이 60~85%에 오도록 시뮬레이션으로 맞췄다
+        // 7차 패치 — 최고 난이도 상향: 보스 레벨 = 내 파티 최고 레벨 + 20
+        // 17차 패치 — Lv.200 시대: 상한 130 → 230 (Lv.200 파티 → Lv.220 보스)
+        //   체력 12배 · 제한 42턴은 그대로 — 상대 레벨 비율이 1.2배로
+        //   유지되므로 Lv.200 풀파티도 같은 난이도 감각으로 도전하게 된다
         label: '5성', stars: '★★★★★', party: 5, hpMul: 12.0, turnLimit: 42, rewardCoins: 0, rewardExp: 2600,
         passCost: 500, shinyRate: 1 / 20, ivFloor: 10, premier: 10, lvBase: 46, lvStep: 20,
-        lvMin: 40, lvMax: 130,
+        lvMin: 40, lvMax: 230,
         enemyDmg: 0.85, playerHpMul: 1.55
       }
     },
@@ -613,8 +632,9 @@
      매일 날짜 시드로 보스와 팀이 바뀌고, 승리 시 ★강화 재료·가챠 티켓·이상한사탕을 준다. */
   const COLOSSEUM = {
     name: '메가 콜로세움', icon: '🌀',
-    /* 7차 패치 — 최고 난이도 상향 (Lv.100 풀파티 승률 60~85% 목표로 시뮬레이션) */
-    bossLv: 115, minionLv: 105, hpMul: 6, minionHpMul: 1.5, turnLimit: 46,
+    /* 7차 패치 — 최고 난이도 상향 (Lv.100 풀파티 승률 60~85% 목표로 시뮬레이션)
+       17차 패치 — Lv.200 시대: 보스 115 → 225 · 동행 105 → 215 (Lv.200 파티 +25 수준) */
+    bossLv: 225, minionLv: 215, hpMul: 6, minionHpMul: 1.5, turnLimit: 46,
     enemyDmg: 0.8, playerHpMul: 1.85, aiRandom: 0.06,
     /* 7차 패치 — 승리 시 낮은 확률(1.8%)로 TSSR 아이템 1종을 추가로 떨어뜨린다.
        포획 기회는 주지 않는 보상 전용 특별전 그대로. */
@@ -750,7 +770,7 @@
 
   global.Data = Data;
   global.GameData = {
-    MAX_ID, STARTERS, ALL_TYPES, ALL_GENS, FIELDS, TRAINERS, GYMS, RAID, BALLS, SHOP, EVO_STONES, MEGA, MEGA_ALT, MEGA_FORMS, MEGA_BOOST,
+    MAX_ID, STARTERS, ALL_TYPES, ALL_GENS, FIELDS, GYMS, RAID, BALLS, SHOP, EVO_STONES, MEGA, MEGA_ALT, MEGA_FORMS, MEGA_BOOST,
     CANDY, CARE, ITEM_NAMES, SHOP_EVO_ITEMS, COLOSSEUM, MYTH_IDS, SELL_PRICE, TSSR, TSSR_IDS, COOP, PVP,
     rollEncounter, shopPrice, evoText, evoItemOf, isShopEvoItem, sellPrice, legendKind
   };

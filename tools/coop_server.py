@@ -52,8 +52,9 @@ DUO = {
 }
 DUO_HP_MIN = 2.3
 DUO_HP_MAX = 2.8
-#  레이드 보스 레벨 상한 (data.js RAID.tiers 와 같은 값)
-TIER_LV = {1: (5, 42), 3: (18, 85), 5: (40, 130)}
+#  레이드 보스 레벨 상한 (data.js RAID.tiers 와 같은 값 — 17차 패치 Lv.200 시대)
+TIER_LV = {1: (5, 120), 3: (18, 210), 5: (40, 230)}
+MAX_LV = 200
 
 LOCK = threading.Lock()
 ROOMS = {}
@@ -106,7 +107,7 @@ def _player(raw, slot):
         power = int(raw.get('power') or 0)
     except (TypeError, ValueError):
         power = 0
-    party_max_lv = max(1, min(100, party_max_lv))
+    party_max_lv = max(1, min(MAX_LV, party_max_lv))
     power = max(0, min(1000000, power))
     return {
         'slot': slot,
@@ -114,7 +115,7 @@ def _player(raw, slot):
         'lead': {
             'id': int(lead.get('id') or 25),
             'name': str(lead.get('name') or lead.get('id') or '포켓몬')[:20],
-            'lv': max(1, min(100, lvl)),
+            'lv': max(1, min(MAX_LV, lvl)),
             'maxHp': max_hp,
             'hp': max_hp,
             'shiny': bool(lead.get('shiny')),
@@ -222,7 +223,7 @@ def coop_create(body):
         if tier not in (1, 3, 5):
             return _err('지원하지 않는 티어예요.')
         boss = int(body.get('boss') or 1)
-        boss_lv = max(1, min(130, int(body.get('bossLv') or 30)))
+        boss_lv = max(1, min(240, int(body.get('bossLv') or 30)))
         max_hp = max(50, min(200000, int(body.get('maxHp') or (boss_lv * 60))))
         code = _new_code()
         room = {

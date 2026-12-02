@@ -158,7 +158,13 @@
     eq(c1.lv, 6, '경험치 1회로 레벨업');
     eq(r1.levels, 1, '레벨업 카운트');
     S.addExp(c1, 999999);
-    eq(c1.lv, 100, '최대 레벨 100 제한');
+    ok(c1.lv >= 100, '경험치 사탕·배틀로 Lv.100 이상', c1.lv);
+    /* 17차 패치 — 최대 레벨 Lv.200 */
+    eq(S.MAX_LV, 200, '최대 레벨 Lv.200');
+    S.addExp(c1, 999999999);
+    eq(c1.lv, 200, '최대 레벨 200 제한');
+    ok(S.expNext(150) > S.expNext(100), 'Lv.100 이후에도 요구 경험치가 완만히 증가');
+    ok(S.expNext(199) < S.expNext(100) * 1.4, 'Lv.200 구간 경험치가 터무니없이 커지지 않음', S.expNext(199));
     ok(S.expNext(60) > S.expNext(30), '레벨이 높을수록 요구 경험치 증가');
 
     /* ---------------- 5. 돌봄 욕구 ---------------- */
@@ -635,9 +641,16 @@
     ok(cm.lv > lv1, '경험치사탕으로 레벨업', cm.lv);
     cm.lv = 100;
     S.addItem('rare-candy', 1);
-    ok(!S.useLevelItem(cm, 'rare-candy').ok, 'Lv.100 에서는 사용 불가');
+    const r100 = S.useLevelItem(cm, 'rare-candy');
+    ok(!r100.ok, 'Lv.100 에서는 이상한사탕 사용 불가');
+    ok(/Lv\.100부터는 이상한 사탕/.test(r100.msg || ''), 'Lv.100 이상한사탕 안내 문구', r100.msg);
+    /* 17차 패치 — 경험치사탕은 Lv.200 까지 사용 가능 */
     S.addItem('exp-candy-s', 1);
-    ok(!S.useLevelItem(cm, 'exp-candy-s').ok, 'Lv.100 경험치사탕도 불가');
+    const e100 = S.useLevelItem(cm, 'exp-candy-s');
+    ok(e100.ok && e100.gained === 600, 'Lv.100 에서도 경험치사탕 사용 가능', e100.msg || e100.gained);
+    cm.lv = 200;
+    S.addItem('exp-candy-l', 1);
+    ok(!S.useLevelItem(cm, 'exp-candy-l').ok, 'Lv.200 에서는 경험치사탕도 불가');
     ok(!!GD.CANDY['rare-candy'].level, '이상한사탕 정의');
     ok(GD.CANDY['exp-candy-s'].exp > 0 && GD.CANDY['exp-candy-l'].exp > GD.CANDY['exp-candy-m'].exp, '경험치사탕 S/M/L');
     ok(GD.SHOP.some(x => x.id === 'rare-candy') && GD.SHOP.some(x => x.id === 'exp-candy-l'), '상점에 사탕 판매');
@@ -990,12 +1003,12 @@
     ok(chM.reward.coins > chA.reward.coins && chA.reward.coins > chB.reward.coins, '티어가 높을수록 코인 보상 증가');
     ok(chM.reward.items.some(p => p[0] === 'rare-candy') && chM.reward.items.some(p => p[0] === 'poke-candy'),
       '상위 보상에 이상한사탕·강화사탕');
-    // 10성 — 최고 난이도 (7차 패치: Lv.110~130)
+    // 10성 — 최고 난이도 (17차 패치: Lv.220~240)
     eq(chL.label, '10성 레전드', '10성 티어 라벨');
-    eq(chL.lvMin, 110, '10성 최소 Lv.110');
-    eq(S.challengeBossLevel(chL, 20), 115, '10성 보스는 최소 Lv.115 (낮은 팀도 115)');
-    eq(S.challengeBossLevel(chL, 100), 115, 'Lv.100 파티 기준 10성 보스 Lv.115');
-    ok(chL.lvMax >= 120, '10성 보스 상한 Lv.120 이상', chL.lvMax);
+    eq(chL.lvMin, 220, '10성 최소 Lv.220');
+    eq(S.challengeBossLevel(chL, 20), 225, '10성 보스는 최소 Lv.225 (낮은 팀도 225)');
+    eq(S.challengeBossLevel(chL, 200), 225, 'Lv.200 파티 기준 10성 보스 Lv.225');
+    ok(chL.lvMax >= 240, '10성 보스 상한 Lv.240 이상', chL.lvMax);
     eq(chL.party, 6, '10성 6마리 편성');
     ok(chL.reward.coins > chM.reward.coins * 2 && chL.reward.exp > chM.reward.exp * 2, '10성 보상은 7성의 2배 이상');
     ok(chL.reward.tickets >= 1 && chL.reward.items.some(p => p[0] === 'master-ball'), '10성 보상에 가챠 티켓·마스터볼');
@@ -1935,7 +1948,8 @@
 
     /* ---------------- 고레벨 전 세대·전 속성 탐험지 3곳 ---------------- */
     group('5차 · 상위 탐험지');
-    const highFields = GD.FIELDS.filter(f => f.tier >= 1);
+    /* 17차 패치 — tier 1~3 이 5차 패치의 상위 탐험지, tier 4~6 이 17차 신규(따로 검사) */
+    const highFields = GD.FIELDS.filter(f => f.tier >= 1 && f.tier <= 3);
     eq(highFields.length, 3, '상위 탐험지 3곳');
     eq(highFields.map(f => f.lv.join('-')).join(','), '50-70,70-90,90-100', 'Lv.50~70 · 70~90 · 90~100');
     ok(highFields.every(f => f.types.length === 18 && f.gens.length === 9 && f.all), '전 속성·전 세대 랜덤');
@@ -2029,9 +2043,8 @@
 
     /* ---------------- 트레이너 · 체육관 난이도 상향 ---------------- */
     group('5차 · 난이도 상향');
-    const oldLevels = { t_youngster: 6, t_hiker: 12, t_swimmer: 16, t_ace: 26 };
-    ok(GD.TRAINERS.every(t => t.team[0].lv > oldLevels[t.id]), '연습 상대 레벨 상향', GD.TRAINERS.map(t => t.team[0].lv).join(','));
-    ok(GD.TRAINERS.find(t => t.id === 't_ace').team.length >= 4, '엘리트 트레이너 4마리');
+    /* 17차 패치 — 연습 상대(TRAINERS)는 제거되고 체육관만 남았다 */
+    ok(!GD.TRAINERS || GD.TRAINERS.length === 0, '연습 상대 제거 (17차)');
     ok(GD.GYMS[0].team[0].lv >= 17 && GD.GYMS[7].team[3].lv >= 63, '체육관 관장 레벨 상향', GD.GYMS[7].team[3].lv);
     ok(GD.GYMS.every(g => g.lv >= 19), '체육관 표시 레벨 상향');
 
@@ -2235,7 +2248,10 @@
     ok(allFeed.capped, '상한으로 잘림 표시');
     eq(S.itemCount('rare-candy'), 115, '남은 사탕 보관');
     ok(!S.useLevelItemMany(candyMon, 'rare-candy', 1).ok, 'Lv.100 에서는 더 못 먹임');
-    eq(S.maxUsefulQty(candyMon, 'exp-candy-s'), 0, 'Lv.100 경험치사탕 상한 0');
+    /* 17차 패치 — 경험치사탕은 Lv.200 까지 */
+    ok(S.maxUsefulQty(candyMon, 'exp-candy-s') > 0, 'Lv.100 경험치사탕은 계속 사용 가능', S.maxUsefulQty(candyMon, 'exp-candy-s'));
+    candyMon.lv = 200;
+    eq(S.maxUsefulQty(candyMon, 'exp-candy-s'), 0, 'Lv.200 경험치사탕 상한 0');
     /* 경험치사탕 상한 계산 */
     const expMon = S.creature(1, { level: 5 });
     const maxS = S.maxUsefulQty(expMon, 'exp-candy-s');
@@ -2583,13 +2599,14 @@
     const chL2 = GC.CH_TIERS.filter(x => x.key === 'legend')[0];
     ok(chL2.lvMin >= 110 && chL2.lvMax >= 120, '10성 보스 Lv.110~130', chL2.lvMin + '~' + chL2.lvMax);
     ok(chL2.hpMul >= 10, '10성 체력 배율 상향', chL2.hpMul);
-    const champG = GD.GYMS[GD.GYMS.length - 1];
-    ok(champG.id === 'g_champion' && Math.max.apply(null, champG.team.map(m => m.lv)) >= 110,
-      '체육관 챔피언 Lv.110 이상', Math.max.apply(null, champG.team.map(m => m.lv)));
-    const aceT = GD.TRAINERS[GD.TRAINERS.length - 1];
-    ok(aceT.id === 't_ace' && Math.max.apply(null, aceT.team.map(m => m.lv)) >= 130,
-      '최고 연습상대 Lv.130 이상', Math.max.apply(null, aceT.team.map(m => m.lv)));
-    ok(aceT.unlock >= 80, '최고 연습상대 해금 Lv.80 이상', aceT.unlock);
+    const champG = GD.GYMS.find(g => g.id === 'g_champion');
+    ok(!!champG && Math.max.apply(null, champG.team.map(m => m.lv)) >= 110,
+      '체육관 챌린언 Lv.110 이상', champG ? Math.max.apply(null, champG.team.map(m => m.lv)) : 0);
+    /* 17차 패치 — 연습 상대는 제거, 최고 난이도는 새 체육관이 이어받는다 */
+    ok(!GD.TRAINERS || GD.TRAINERS.length === 0, '연습 상대 없음 (17차)');
+    const topG = GD.GYMS[GD.GYMS.length - 1];
+    ok(topG.id === 'g_world' && Math.max.apply(null, topG.team.map(m => m.lv)) >= 190,
+      '최고 난이도 Lv.190 이상', Math.max.apply(null, topG.team.map(m => m.lv)));
     /* Lv.100 잘 키운 파티(자동 편성)로 5성(뮤츠)에 도전 — 아예 못 깨지도, 너무 쉽지도 않게 */
     S.reset(); S.s = S.defaults();
     const strongBox = [6, 150, 445, 130, 376, 248, 249, 145, 68, 254, 282, 464].map((id, i) => {
@@ -4152,6 +4169,93 @@
       const bTeamBad = S.colosseumBattleTeam();
       ok(bTeamBad[0] !== bad || bTeamBad.length === 1, '쉴드를 못 깨는 메가를 억지로 선봉으로 세우지 않는다');
     }
+
+    /* ==================================================================
+       17차 패치 — Lv.200 시대 · 난이도 스케일링 · 연습상대 제거 · 알 정리
+       ================================================================== */
+    group('17차 · Lv.200');
+    S.reset(); S.s = S.defaults();
+    const GA17 = global.Gacha;
+    eq(S.MAX_LV, 200, '최대 레벨 상수 200');
+    eq(S.RARE_CANDY_LV_CAP, 100, '이상한사탕 상한 Lv.100');
+    eq(S.expNext(100), Math.floor(10 * Math.pow(100, 1.6)) + 2000, 'Lv.100 요구 경험치 기존과 동일');
+    ok(S.expNext(101) > S.expNext(100) && S.expNext(101) < S.expNext(100) * 1.01, 'Lv.101 이어짐이 자연스럽다', S.expNext(101));
+    ok(S.expNext(199) < S.expNext(100) * 1.4, 'Lv.199 요구 경험치가 폭발하지 않는다', S.expNext(199));
+    /* CP 계수 — Lv.100 개체는 예전 그대로, Lv.200 은 1.70 */
+    const cp100 = S.creature(150, { level: 100, iv: [31, 31, 31, 31, 31, 31] });
+    const cp200 = S.creature(150, { level: 200, iv: [31, 31, 31, 31, 31, 31] });
+    ok(Math.abs(S.cpOf(cp100).lvMul - 1.0) < 0.011, 'Lv.100 레벨 계수 1.00 유지', S.cpOf(cp100).lvMul);
+    ok(Math.abs(S.cpOf(cp200).lvMul - 1.7) < 0.011, 'Lv.200 레벨 계수 1.70', S.cpOf(cp200).lvMul);
+    ok(S.cpOf(cp200).cp > S.cpOf(cp100).cp * 1.6, 'Lv.200 CP 가 Lv.100 보다 크게 높다', S.cpOf(cp100).cp + ' → ' + S.cpOf(cp200).cp);
+    eq(S.creature(25, { level: 999 }).lv, 200, '생성 레벨 200 상한');
+    /* 이상한사탕은 Lv.100 까지, 경험치사탕은 Lv.200 까지 */
+    const m17 = S.creature(25, { level: 99 });
+    S.s.partner = m17;
+    S.s.bag = {};
+    S.addItem('rare-candy', 5);
+    const rc17 = S.useLevelItemMany(m17, 'rare-candy', 5);
+    ok(rc17.ok && rc17.used === 1 && m17.lv === 100, '이상한사탕으로 Lv.100 도달', `${rc17.used}/${m17.lv}`);
+    const rcBad = S.useLevelItemMany(m17, 'rare-candy', 1);
+    ok(!rcBad.ok && /Lv\.100부터는 이상한 사탕/.test(rcBad.msg || ''), 'Lv.100 부터 이상한사탕 안내 문구', rcBad.msg);
+    eq(S.maxUsefulQty(m17, 'rare-candy'), 0, 'Lv.100 이상한사탕 최대 0개');
+    ok(S.maxUsefulQty(m17, 'exp-candy-l') > 0, 'Lv.100 경험치사탕은 계속 쓸 수 있다');
+    S.addItem('exp-candy-l', 200);
+    const up100 = S.useLevelItemMany(m17, 'exp-candy-l', 200);
+    ok(up100.ok && m17.lv > 100, 'Lv.100 이후 경험치사탕으로 상승', m17.lv);
+    m17.lv = 199; m17.exp = 0;
+    S.addItem('exp-candy-l', 50);
+    const up200 = S.useLevelItemMany(m17, 'exp-candy-l', 50);
+    ok(up200.ok && m17.lv === 200, '경험치사탕으로 Lv.200 도달', m17.lv);
+    eq(S.maxUsefulQty(m17, 'exp-candy-l'), 0, 'Lv.200 경험치사탕 최대 0개');
+    ok(!S.useLevelItemMany(m17, 'exp-candy-l', 1).ok, 'Lv.200 에서 더 못 먹임');
+    /* 배틀 보스 레벨 — Lv.200 시대 상향 */
+    eq(S.raidBossLevel(5, 200), 220, 'Lv.200 파티 → 5성 보스 Lv.220');
+    eq(S.raidBossLevel(5, 300), 230, '5성 보스 상한 Lv.230');
+    eq(S.raidBossLevel(3, 200), 204, 'Lv.200 파티 → 3성 보스 Lv.204');
+    eq(S.raidBossLevel(3, 999), 210, '3성 보스 상한 Lv.210');
+    eq(S.raidBossLevel(1, 200), 120, '1성 보스 상한 Lv.120');
+    ok(GD.RAID.tiers[5].lvMax >= 230 && GD.RAID.tiers[3].lvMax >= 210 && GD.RAID.tiers[1].lvMax >= 120, '레이드 티어 상한 세 개 모두 상향');
+    eq(GD.COLOSSEUM.bossLv, 225, '메가 콜로세움 보스 Lv.225');
+    eq(GD.COLOSSEUM.minionLv, 215, '콜로세움 동행 Lv.215');
+    ok(GC.challengeTier('legend').lvMax >= 240, '10성 챌린지 상한 Lv.240');
+    ok(GC.challengeTier('master').lvMax >= 200, '7성 챌린지 상한 Lv.200');
+    ok(GC.challengeTier('advanced').lvMax >= 170 && GC.challengeTier('beginner').lvMax >= 140, '초급·상급 상한 상향');
+    /* 새 탐험지 3곳 */
+    const f17 = GD.FIELDS.filter(f => f.tier >= 4);
+    eq(f17.length, 3, 'Lv.100~200 탐험지 3곳 추가');
+    eq(f17.map(f => f.lv.join('-')).join(','), '115-140,145-175,180-200', 'Lv.115~140 · 145~175 · 180~200');
+    ok(f17.every(f => f.all && f.types.length === 18 && f.gens.length === 9), '새 탐험지도 전 속성·전 세대');
+    ok(f17.every(f => f.unlock >= 100), '해금 Lv.100 이상', f17.map(f => f.unlock).join(','));
+    ok(f17.every(f => f.legendChance > GD.FIELDS.find(x => x.id === 'origin').legendChance), '이전 최고보다 전설 확률 높다');
+    ok(f17.every(f => Data.pools[f.id] && Data.pools[f.id].normal.length > 100), '새 탐험지 야생 풀 구성', f17.map(f => (Data.pools[f.id] || { normal: [] }).normal.length).join(','));
+    const seeded17 = (seed) => { let a = seed | 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+    f17.forEach((f, i) => {
+      const e = GD.rollEncounter(f, seeded17(11 + i));
+      ok(e.level >= f.lv[0] && e.level <= f.lv[1] && !!D.mon(e.species), `${f.name} 야생 Lv.${f.lv[0]}~${f.lv[1]}`, e.level);
+    });
+    /* 새 배틀(체육관) 3개 */
+    eq(GD.GYMS.length, 11, '체육관 총 11명 (기존 8 + 신규 3)');
+    const g17 = GD.GYMS.slice(-3);
+    eq(g17.map(g => g.id).join(','), 'g_rocket,g_league,g_world', '신규 배틀 = 로켓단 두목·사천왕·세계 챔피언');
+    ok(g17[0].lv < g17[1].lv && g17[1].lv < g17[2].lv, '신규 배틀 레벨 상승', g17.map(g => g.lv).join(','));
+    ok(g17.every(g => g.party > 3), '신규 배틀은 3마리보다 많은 파티', g17.map(g => g.party).join(','));
+    eq(g17[2].party, 6, '세계 챔피언 6마리');
+    ok(g17.every(g => g.reward.coins > 2900 && g.reward.exp > 2000), '보상 코인·경험치 상향', g17.map(g => g.reward.exp).join(','));
+    ok(GD.GYMS.every(g => g.team.every(m => m.lv >= 1 && m.lv <= 200)), '모든 관장 레벨 1~200');
+    ok(!GD.TRAINERS || GD.TRAINERS.length === 0, '연습 상대 데이터 제거');
+    /* 알 — 일반·레어 제거, 기존 세이브 호환 */
+    ok(!GA17.POOL_ITEMS.some(x => x.id === 'egg-normal' || x.id === 'egg-rare'), '가챠 풀에 일반·레어 알 없음');
+    ok(!!GA17.EGGS.normal && !!GA17.EGGS.rare, '기존 세이브용 알 정의는 유지');
+    ok(!/egg-normal|egg-rare/.test(JSON.stringify(GC.QUEST_REWARD)), '퀘스트 보상에 일반·레어 알 없음');
+    ok(!/egg-normal|egg-rare/.test(JSON.stringify(GC.attendTable(11))), '출석 보상에 일반·레어 알 없음');
+    S.reset(); S.s = S.defaults();
+    const oldEgg = S.addEgg('egg-normal');
+    ok(!!oldEgg, '예전 세이브의 일반 알을 그대로 보관');
+    const putOld = S.putEgg(oldEgg.uid);
+    ok(putOld.ok && S.hatchery().list.length === 1, '일반 알을 부화장치에 넣을 수 있다');
+    S.hatchery().list[0].start = Date.now() - 86400000;
+    const hatchOld = S.collectEgg(S.hatchery().list[0].uid);
+    ok(hatchOld.ok && !!hatchOld.creature, '일반 알 부화 호환', hatchOld.msg || '');
 
     return R;
 

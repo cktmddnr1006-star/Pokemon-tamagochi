@@ -76,7 +76,22 @@
     return 1 + step * Math.max(0, Math.min(10, n || 0));
   }
 
-  function expNext(lv) { return Math.floor(10 * Math.pow(lv, 1.6)) + 20 * lv; }
+  /* ------------------------------------------------------------------------
+     17차 패치 — 최종 레벨 Lv.100 → Lv.200
+       · Lv.1~100 : 기존 곡선 그대로 (10·lv^1.6 + 20·lv). 기존 세이브·요구 경험치가
+         바뀌지 않아 지금 키우던 친구들의 레벨업 속도도 그대로다.
+       · Lv.101~200 : Lv.100 요구량(17,850)에서 시작해 레벨마다 0.25%씩만 늘어난다.
+         (Lv.199 ≈ 22,300) 지수로 터지지 않아 100→200 이 '벽'이 아니라
+         '조금 더 긴 길'이 된다. 200레벨 총합 ≈ 200만 — 배틀·돌봄·사탕으로 이어진다.
+     ------------------------------------------------------------------------ */
+  const MAX_LV = 200;
+  const RARE_CANDY_LV_CAP = 100;   // 이상한사탕(즉시 Lv.+1)은 Lv.100 부터 사용 불가
+  const EXP_100 = Math.floor(10 * Math.pow(100, 1.6)) + 20 * 100;   // 17,850
+  function expNext(lv) {
+    const n = Math.max(1, Math.min(MAX_LV, Math.floor(lv) || 1));
+    if (n <= 100) return Math.floor(10 * Math.pow(n, 1.6)) + 20 * n;
+    return Math.floor(EXP_100 * (1 + 0.0025 * (n - 100)));
+  }
 
   /* ---------- 돌보기 보상 (컨디션 최상 · 시간 경과 경험치) ---------- */
   const CARE = { threshold: 70, expPerHour: 45, battleBonus: 0.10, expRate: 0.10, expMin: 10 };
@@ -125,7 +140,7 @@
     opts = opts || {};
     const mon = Data.mon(speciesId);
     if (!mon) throw new Error('unknown species ' + speciesId);
-    const lv = clamp(opts.level || 5, 1, 100);
+    const lv = clamp(opts.level || 5, 1, MAX_LV);
     const iv = opts.iv || rollIV(opts.ivFloor || 0);
     const shinyRate = opts.shinyRate === undefined ? 1 / 64 : opts.shinyRate;
     const shiny = opts.shiny !== undefined ? opts.shiny : Math.random() < shinyRate;
@@ -205,7 +220,7 @@
     const res = { gained: Math.max(0, Math.round(amount)), levels: 0, next: expNext(c.lv) };
     c.exp += res.gained;
     let guard = 0;
-    while (c.lv < 100 && c.exp >= expNext(c.lv) && guard++ < 200) {
+    while (c.lv < MAX_LV && c.exp >= expNext(c.lv) && guard++ < 400) {
       c.exp -= expNext(c.lv);
       c.lv++;
       res.levels++;
@@ -829,6 +844,7 @@
 
     /* ---- 생명체 ---- */
     creature, statsOf, hpMax, battleHpMax, expNext, grade, rollIV,
+    MAX_LV, RARE_CANDY_LV_CAP,
     addExp, tickNeeds, evoCandidates, applyEvolution, evoItemFor, evoByItem, evoItemOf, evoPlan, evolveNow, evolveTo,
     reqFriendship, FRIEND_MAX,
     catchChance, shakeCount, ivAtLeast, raidTotalChance, colosseumCatchChance,
@@ -1061,33 +1077,39 @@
     maxUsefulQty(c, id) {
       const info = this.candyInfo(id);
       if (!c || !info) return 0;
-      if (c.lv >= 100) return 0;
-      if (info.level) return Math.max(0, 100 - c.lv);
+      /* 17차 패치 — 이상한사탕은 Lv.100 까지, 경험치사탕은 Lv.200 까지 */
+      const cap = info.level ? RARE_CANDY_LV_CAP : MAX_LV;
+      if (c.lv >= cap) return 0;
+      if (info.level) return Math.max(0, cap - c.lv);
       const exp = info.exp || 0;
       if (exp <= 0) return 0;
       let need = -(c.exp || 0);
-      for (let lv = c.lv; lv < 100; lv++) need += expNext(lv);
+      for (let lv = c.lv; lv < MAX_LV; lv++) need += expNext(lv);
       return Math.max(0, Math.ceil(need / exp));
     },
     /** 여러 개 한번에 먹이기 — 최대 수량으로 자동 클램프 */
     useLevelItemMany(c, id, qty) {
       const info = this.candyInfo(id);
       if (!c || !info) return { ok: false, msg: '사용할 수 없는 아이템이에요', used: 0 };
-      if (c.lv >= 100) return { ok: false, msg: '이미 최고 레벨이에요', used: 0 };
+      /* 17차 패치 — 이상한사탕은 Lv.100 부터, 경험치사탕은 Lv.200 에서 막힌다 */
+      const isLvItem = !!info.level;
+      const cap = isLvItem ? RARE_CANDY_LV_CAP : MAX_LV;
+      const capMsg = isLvItem ? 'Lv.100부터는 이상한 사탕을 쓸 수 없어요' : '이미 최고 레벨이에요';
+      if (c.lv >= cap) return { ok: false, msg: capMsg, used: 0 };
       const own = this.itemCount(id);
       if (own <= 0) return { ok: false, msg: '아이템이 부족해요', used: 0 };
       const useful = this.maxUsefulQty(c, id);
       const want = Math.max(1, Math.floor(qty === undefined ? own : qty));
       const n = Math.min(want, own, useful);
-      if (n <= 0) return { ok: false, msg: '이미 최고 레벨이에요', used: 0 };
+      if (n <= 0) return { ok: false, msg: capMsg, used: 0 };
       this.s.bag[id] -= n;
       if (this.s.bag[id] <= 0) delete this.s.bag[id];
       let levels = 0, gained = 0, used = 0;
       for (let i = 0; i < n; i++) {
-        if (c.lv >= 100) break;
+        if (c.lv >= cap) break;
         used++;
         if (info.level) {
-          c.lv = Math.min(100, c.lv + 1);
+          c.lv = Math.min(cap, c.lv + 1);
           c.exp = 0;
           levels += 1;
         } else {
@@ -1099,7 +1121,7 @@
       if (used <= 0) {
         this.s.bag[id] = (this.s.bag[id] || 0) + n;
         this.save();
-        return { ok: false, msg: '이미 최고 레벨이에요', used: 0 };
+        return { ok: false, msg: capMsg, used: 0 };
       }
       for (const k of NEEDS) c.needs[k] = clamp(c.needs[k] + 3, 0, 100);
       this.questAdd('candy', used);
@@ -1478,6 +1500,8 @@
      *   방어 = (종족 방어 + 개체 방어) × …
      *   체력 = (종족 HP   + 개체 HP  ) × …
      *   레벨 계수 = 0.30 + 0.70 × (Lv / 100)   → Lv.1 ≈ 0.31, Lv.50 ≈ 0.65, Lv.100 = 1.00
+     *   17차 패치 — Lv.200 까지 이어서 자란다: Lv.150 ≈ 1.35, Lv.200 = 1.70
+     *   (기존 Lv.100 개체의 CP 는 그대로 — 상한만 넓히는 방식)
      *   CP = 공격 × √방어 × √체력 × 레벨 계수 × 0.22
      */
     cpOf(c) {
@@ -1491,7 +1515,7 @@
       const atk = Math.round(((mon.stats[1] || 1) + (iv[1] || 0)) * enhMul * megaMul);
       const def = Math.round(((mon.stats[2] || 1) + (iv[2] || 0)) * enhMul * megaMul);
       const sta = Math.round(((mon.stats[0] || 1) + (iv[0] || 0)) * enhMul * megaMul);
-      const lvMul = 0.30 + 0.70 * (Math.max(1, Math.min(100, c.lv || 1)) / 100);
+      const lvMul = 0.30 + 0.70 * (Math.max(1, Math.min(MAX_LV, c.lv || 1)) / 100);
       const cp = Math.max(10, Math.round(atk * Math.sqrt(def) * Math.sqrt(sta) * lvMul * 0.22));
       return { cp, atk, def, sta, lvMul: Math.round(lvMul * 100) / 100, enhMul: Math.round(enhMul * 100) / 100, megaMul };
     },

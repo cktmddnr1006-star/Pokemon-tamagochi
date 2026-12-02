@@ -514,19 +514,23 @@
   /* ======================================================================
      가챠 풀
      ====================================================================== */
-  /** 아이템 · 알 (액세서리는 해금 상황에 따라 동적으로 붙는다) */
+  /** 아이템 · 알 (액세서리는 해금 상황에 따라 동적으로 붙는다)
+      17차 패치 — 일반 알(egg-normal) · 레어 알(egg-rare)을 가챠 풀에서 제거했다.
+      알은 스페셜(SSR) · 신화(TSSR) 두 등급만 나오고, 이미 갖고 있던 일반·레어 알은
+      EGGS 정의를 그대로 두어 부화장치에서 정상 부화할 수 있다. */
   const POOL_ITEMS = [
     /* ---- R (70%) ---- */
-    { id: 'egg-normal',  kind: 'egg',  rarity: 'R',   weight: 16 },
-    { id: 'exp-candy-s', kind: 'item', rarity: 'R',   weight: 12, n: 2 },
-    { id: 'exp-candy-m', kind: 'item', rarity: 'R',   weight: 9,  n: 1 },
+    { id: 'great-ball',  kind: 'item', rarity: 'R',   weight: 10, n: 5 },
+    { id: 'exp-candy-s', kind: 'item', rarity: 'R',   weight: 14, n: 2 },
+    { id: 'exp-candy-m', kind: 'item', rarity: 'R',   weight: 11, n: 1 },
     { id: 'hyper-ball',  kind: 'item', rarity: 'R',   weight: 9,  n: 3 },
     { id: 'evo-stone',   kind: 'item', rarity: 'R',   weight: 7,  n: 1 },
     { id: 'poke-candy',  kind: 'item', rarity: 'R',   weight: 8,  n: 5 },
+    { id: 'stardust',    kind: 'item', rarity: 'R',   weight: 9,  n: 120 },
     /* ---- SR (25%) ---- */
-    { id: 'egg-rare',    kind: 'egg',  rarity: 'SR',  weight: 22 },
-    { id: 'exp-candy-l', kind: 'item', rarity: 'SR',  weight: 12, n: 1 },
-    { id: 'rare-candy',  kind: 'item', rarity: 'SR',  weight: 10, n: 1 },
+    { id: 'exp-candy-l', kind: 'item', rarity: 'SR',  weight: 20, n: 1 },
+    { id: 'rare-candy',  kind: 'item', rarity: 'SR',  weight: 14, n: 1 },
+    { id: 'poke-candy',  kind: 'item', rarity: 'SR',  weight: 10, n: 15 },
     /* ---- SSR (5%) ---- */
     { id: 'egg-special', kind: 'egg',  rarity: 'SSR', weight: 30 },
     { id: 'rare-candy',  kind: 'item', rarity: 'SSR', weight: 12, n: 3 },

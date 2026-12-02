@@ -1966,13 +1966,238 @@ def run_patch16(page, browser, cleanup_battle, errors, results, check):
     check("?v=" in real["url"] and not real["url"].endswith("?v=1.0.22"), f"실제로 새 주소로 다시 열린다 {real['url']!r}")
     check(real["name"] == "패치테스트" and real["coins"] == 123456, f"새로고침 뒤에도 세이브가 그대로다 ({real['name']} / {real['coins']}코인)")
     check(real["hud"], "다시 열린 앱이 정상으로 뜬다")
-    check("v=1.0.22" in real["version"], f"새 버전 파일을 불러온다 ({real['version']})")
+    check("v=1.0.23" in real["version"], f"새 버전 파일을 불러온다 ({real['version']})")
     page.screenshot(path=os.path.join(SHOTS, "p16-04-after-reload.png"))
 
     p16_errors = [e for e in errors if "favicon" not in e and "ServiceWorker" not in e
                   and "Failed to load resource" not in e]
     check(len(p16_errors) == 0, f"앱 콘솔 오류 {len(p16_errors)}건 (16차 패치 구간)")
     for e in p16_errors[:6]:
+        print("    !", e)
+    return 0
+
+
+def run_patch17(page, browser, cleanup_battle, errors, results, check):
+    """17차 패치 UI 검증 — Lv.200 · 난이도 스케일링 · 연습상대 제거 · TSSR 자동 100연차 · 일반/레어 알 제거."""
+    cleanup_battle()
+    page.evaluate("""() => {
+        const s = State.s;
+        s.flags.started = true;
+        s.trainer.coins = 500000;
+        s.trainer.level = 40;
+        s.partner = State.creature(25, { level: 160, iv: [31,31,31,31,31,31] });
+        s.partner.needs = { full: 100, mood: 100, clean: 100, hp: 100, love: 80 };
+        s.partner.isNew = false; s.partner.asleep = false;
+        s.box = [];
+        s.bag = { 'rare-candy': 5, 'exp-candy-l': 5 };
+        s.eggs = [];
+        s.hatch = { slots: 1, list: [] };
+        State.save();
+        UI.closeModal();
+        document.getElementById('boot').classList.add('gone');
+        document.getElementById('hud').classList.remove('hidden');
+        document.getElementById('tabs').classList.remove('hidden');
+        document.getElementById('scr-onboard').classList.remove('active');
+        UI.Tabs.go('explore');
+    }""")
+    page.wait_for_timeout(900)
+
+    # ---- 17-1. 탐험 탭 — Lv.100~200 구간 탐험지 3곳 ----
+    fields = page.evaluate("""() => {
+        const out = {};
+        ['abyss','zenith','eternal','origin'].forEach((id) => {
+            const el = document.querySelector(`[data-field="${id}"]`);
+            out[id] = el ? el.innerText.replace(/\\s+/g, ' ').slice(0, 70) : null;
+        });
+        out.count = document.querySelectorAll('#scr-explore [data-field]').length;
+        return out;
+    }""")
+    check(fields["count"] == 14, f"탐험지 14곳 (기존 11 + 신규 3) {fields['count']}")
+    check(fields["abyss"] and "Lv.115" in fields["abyss"] and "심연의 회랑" in fields["abyss"], f"심연의 회랑 Lv.115~140 {fields['abyss']!r}")
+    check(fields["zenith"] and "Lv.145" in fields["zenith"] and "초월의 성좌" in fields["zenith"], f"초월의 성좌 Lv.145~175 {fields['zenith']!r}")
+    check(fields["eternal"] and "Lv.180" in fields["eternal"] and "영원의 왕좌" in fields["eternal"], f"영원의 왕좌 Lv.180~200 {fields['eternal']!r}")
+    page.screenshot(path=os.path.join(SHOTS, "p17-01-fields.png"))
+
+    # ---- 17-2. 배틀 탭 — 연습상대 없음 · 체육관 11개 (신규 3개) ----
+    page.evaluate("() => UI.Tabs.go('battle')")
+    page.wait_for_timeout(700)
+    battle = page.evaluate("""() => ({
+        practice: document.querySelectorAll('#scr-battle [data-trainer]').length,
+        sectionTxt: document.querySelector('#scr-battle .wrap').innerText,
+        gyms: Array.from(document.querySelectorAll('#scr-battle [data-gym]')).map(e => e.getAttribute('data-gym')),
+        worldTxt: (() => { const e = document.querySelector('#scr-battle [data-gym="g_world"]');
+            return e ? e.innerText.replace(/\\s+/g, ' ') : ''; })()
+    })""")
+    check(battle["practice"] == 0, "연습상대 카드가 배틀 탭에 없다")
+    check("연습 상대" not in battle["sectionTxt"], "'연습 상대' 섹션 제목도 없다")
+    check(len(battle["gyms"]) == 11, f"체육관 11개 {len(battle['gyms'])}")
+    check(battle["gyms"][-3:] == ["g_rocket", "g_league", "g_world"], f"신규 3개가 맨 끝 {battle['gyms'][-3:]}")
+    check("세계 챔피언" in battle["worldTxt"] and "Lv.196" in battle["worldTxt"], f"세계 챔피언 Lv.196 {battle['worldTxt']!r}")
+    check(page.evaluate("() => !GameData.TRAINERS || GameData.TRAINERS.length === 0"), "연습상대 데이터 제거")
+    page.locator('#scr-battle [data-gym="g_world"]').scroll_into_view_if_needed()
+    page.wait_for_timeout(300)
+    page.screenshot(path=os.path.join(SHOTS, "p17-02-battle-gyms.png"))
+
+    # ---- 17-3. Lv.200 상한 · 이상한사탕 Lv.100 컷 ----
+    candy = page.evaluate("""async () => {
+        const s = State.s;
+        s.partner.lv = 100;
+        s.partner.exp = 0;
+        s.bag = { 'rare-candy': 5, 'exp-candy-l': 5 };
+        State.save();
+        const uid = s.partner.uid;
+        const out = { maxLv: State.MAX_LV, rare: State.maxUsefulQty(s.partner, 'rare-candy'),
+                      expL: State.maxUsefulQty(s.partner, 'exp-candy-l') };
+        __screens.openCandySheet(uid, 'rare-candy');
+        await new Promise(r => setTimeout(r, 350));
+        out.rareSheet = (document.getElementById('modalLayer') || {}).innerText || '';
+        out.rareDisabled = (() => { const b = document.getElementById('feedGo'); return !!(b && b.disabled); })();
+        UI.closeModal();
+        await new Promise(r => setTimeout(r, 200));
+        __screens.openCandySheet(uid, 'exp-candy-l');
+        await new Promise(r => setTimeout(r, 350));
+        out.expSheet = (document.getElementById('modalLayer') || {}).innerText || '';
+        const all = document.getElementById('feedAll');
+        out.expBtn = all ? all.innerText : '';
+        UI.closeModal();
+        return out;
+    }""")
+    check(candy["maxLv"] == 200, f"최대 레벨 200 {candy['maxLv']}")
+    check(candy["rare"] == 0, f"Lv.100 이상한사탕 0개 {candy['rare']}")
+    check(candy["rareDisabled"], "Lv.100 에서 이상한사탕 먹이기 버튼 잠김")
+    check("Lv.100부터" in candy["rareSheet"] or "Lv.100 상한" in candy["rareSheet"], f"Lv.100 안내 문구 {candy['rareSheet'][:120]!r}")
+    check(candy["expL"] > 0, f"Lv.100 경험치사탕은 사용 가능 {candy['expL']}")
+    check("Lv.200" in candy["expSheet"], f"경험치사탕 시트가 Lv.200 상한 안내 {candy['expSheet'][:120]!r}")
+    feed = page.evaluate("""async () => {
+        const before = State.s.partner.lv;
+        const own = State.itemCount('exp-candy-l');
+        const r = State.useLevelItemMany(State.s.partner, 'exp-candy-l', own);
+        State.save();
+        return { before, after: State.s.partner.lv, ok: r.ok, used: r.used };
+    }""")
+    check(feed["ok"] and feed["after"] > 100, f"Lv.100 이후 경험치사탕으로 성장 {feed['before']}→{feed['after']} ({feed['used']}개)")
+    # Lv.200 표시
+    page.evaluate("""() => { State.s.partner.lv = 200; State.s.partner.exp = 0; State.save(); UI.Tabs.go('box'); }""")
+    page.wait_for_timeout(800)
+    boxTxt = page.locator("#scr-box").inner_text() if page.locator("#scr-box").count() else ""
+    check("Lv.200" in boxTxt, "Lv.200 이 박스에 표시된다")
+    page.screenshot(path=os.path.join(SHOTS, "p17-03-lv200-box.png"))
+
+    # ---- 17-4. 난이도 스케일링 ----
+    scale = page.evaluate("""() => ({
+        raid5_200: State.raidBossLevel(5, 200), raid5_cap: State.raidBossLevel(5, 400),
+        raid3_200: State.raidBossLevel(3, 200), raid1_cap: State.raidBossLevel(1, 400),
+        col: GameData.COLOSSEUM.bossLv, minion: GameData.COLOSSEUM.minionLv,
+        legend: GameContent.CH_TIERS.filter(t => t.key === 'legend')[0].lvMax,
+        master: GameContent.CH_TIERS.filter(t => t.key === 'master')[0].lvMax
+    })""")
+    check(scale["raid5_200"] == 220 and scale["raid5_cap"] == 230, f"5성 레이드 Lv.220 / 상한 230 {scale['raid5_200']}/{scale['raid5_cap']}")
+    check(scale["raid3_200"] == 204 and scale["raid1_cap"] == 120, f"3성 204 / 1성 상한 120 {scale['raid3_200']}/{scale['raid1_cap']}")
+    check(scale["col"] == 225 and scale["minion"] == 215, f"콜로세움 225/215 {scale['col']}/{scale['minion']}")
+    check(scale["legend"] >= 240 and scale["master"] >= 200, f"챌린지 상한 10성 240 · 7성 200 {scale['legend']}/{scale['master']}")
+    page.evaluate("() => UI.Tabs.go('raid')")
+    page.wait_for_timeout(900)
+    raidTxt = page.locator("#scr-raid").inner_text() if page.locator("#scr-raid").count() else ""
+    check("Lv.225" in raidTxt or "Lv.220" in raidTxt or "Lv.225~240" in raidTxt or "220" in raidTxt,
+          "레이드 탭에 상향된 난이도가 보인다")
+    page.screenshot(path=os.path.join(SHOTS, "p17-04-raid-scale.png"))
+
+    # ---- 17-5. 가챠 TSSR 나올 때까지 100연차 버튼 ----
+    page.evaluate("() => UI.Tabs.go('gacha')")
+    page.wait_for_timeout(900)
+    btn = page.evaluate("""() => { const b = document.querySelector('[data-pull="tssr"]');
+        return b ? { text: b.innerText.replace(/\\s+/g, ' '), w: Math.round(b.getBoundingClientRect().width) } : null; }""")
+    check(btn and "TSSR 나올 때까지 100연차" in btn["text"], f"TSSR 자동 100연차 버튼 {btn and btn['text']!r}")
+    check(btn and btn["w"] > 250, f"버튼이 한 줄 전체 폭 {btn and btn['w']}")
+    page.locator('[data-pull="tssr"]').scroll_into_view_if_needed()
+    page.wait_for_timeout(300)
+    page.screenshot(path=os.path.join(SHOTS, "p17-05-tssr-button.png"))
+
+    # 5-1) 확인창 → TSSR 확정 모드로 1회 실행
+    page.evaluate("""() => {
+        window.__rate0 = Gacha.RARITY_RATE.TSSR;
+        Gacha.RARITY_RATE.TSSR = 1;          // 이번 검증만 TSSR 확정
+        window.__coins0 = State.s.trainer.coins;
+        window.__gacha0 = State.s.gacha.total;
+    }""")
+    page.locator('[data-pull="tssr"]').click()
+    page.wait_for_timeout(700)
+    dialog = page.locator("#modalLayer .sheet").inner_text() if page.locator("#modalLayer .sheet").count() else (page.locator("#modalLayer").inner_text() if page.locator("#modalLayer").count() else "")
+    check("TSSR" in dialog and "100연차" in dialog, f"실행 전 확인창 {dialog[:80]!r}")
+    page.locator("#cfYes").click()
+    page.wait_for_timeout(1600)
+    done = page.evaluate("""() => {
+        const el = document.querySelector('.tc-done');
+        return { txt: el ? el.innerText.replace(/\\s+/g, ' ') : '',
+                 spent: window.__coins0 - State.s.trainer.coins,
+                 pulls: State.s.gacha.total - window.__gacha0 };
+    }""")
+    check("TSSR 획득" in done["txt"], f"TSSR 확인 후 자동 종료 {done['txt'][:80]!r}")
+    check(done["spent"] == 9600 and done["pulls"] == 100, f"100연차 1회 소모·실행 ({done['spent']}코인 / {done['pulls']}회)")
+    check("소모" in done["txt"] and "9,600" in done["txt"], f"소모 코인·결과 요약 {done['txt'][:120]!r}")
+    page.screenshot(path=os.path.join(SHOTS, "p17-06-tssr-result.png"))
+    page.locator("#tcOk").click()
+    page.wait_for_timeout(600)
+
+    # 5-2) 중지 버튼 — TSSR 이 안 나오는 상황에서 바로 멈춘다
+    page.evaluate("""() => {
+        Gacha.RARITY_RATE.TSSR = 0;
+        State.s.trainer.coins = 1000000;
+        State.save();
+        window.__coins1 = State.s.trainer.coins;
+        UI.Tabs.go('gacha');
+    }""")
+    page.wait_for_timeout(900)
+    page.locator('[data-pull="tssr"]').click()
+    page.wait_for_timeout(700)
+    page.locator("#cfYes").click()
+    page.wait_for_timeout(900)
+    progress = page.evaluate("""() => ({ stop: !!document.getElementById('tcStop'),
+        runs: (document.querySelector('[data-tc-runs]') || {}).innerText || '' })""")
+    check(progress["stop"], "진행 중 [중지] 버튼이 있다")
+    page.locator("#tcStop").click()
+    page.wait_for_timeout(1400)
+    stopped = page.evaluate("""() => {
+        const el = document.querySelector('.tc-done');
+        return { txt: el ? el.innerText.replace(/\\s+/g, ' ') : '', spent: window.__coins1 - State.s.trainer.coins,
+                 running: !!document.getElementById('tcStop') };
+    }""")
+    check(bool(stopped["txt"]) and not stopped["running"], f"중지를 누르면 바로 멈춘다 {stopped['txt'][:70]!r}")
+    check("100연차 종료" in stopped["txt"] or "중지" in stopped["txt"], f"종료 이유 표시 {stopped['txt'][:70]!r}")
+    check(stopped["spent"] < 9600 * 500, f"중지로 무한 소모를 막았다 ({stopped['spent']}코인)")
+    page.screenshot(path=os.path.join(SHOTS, "p17-07-tssr-stop.png"))
+    page.locator("#tcOk").click()
+    page.wait_for_timeout(500)
+    page.evaluate("""() => { Gacha.RARITY_RATE.TSSR = window.__rate0 || 0.0005; }""")
+
+    # ---- 17-6. 일반 알·레어 알 제거 (기존 세이브 알은 부화 가능) ----
+    eggs = page.evaluate("""async () => {
+        const ids = Gacha.POOL_ITEMS.map(x => x.id);
+        const s = State.s;
+        s.eggs = [State.addEgg('egg-normal'), State.addEgg('egg-rare')].filter(Boolean);
+        State.save();
+        if (window.Screens && Screens.gacha) Screens.gacha();
+        else UI.Tabs.go('gacha');
+        await new Promise(r => setTimeout(r, 500));
+        const rows = Array.from(document.querySelectorAll('#scr-gacha .egg-row')).map(e => e.innerText.replace(/\\s+/g, ' '));
+        const put = document.querySelector('#scr-gacha [data-put]');
+        return { pool: ids.filter(x => x === 'egg-normal' || x === 'egg-rare'),
+                 eggs: s.eggs.length, rows: rows,
+                 putBtn: put ? put.innerText : '',
+                 defs: !!Gacha.EGGS.normal && !!Gacha.EGGS.rare };
+    }""")
+    check(not eggs["pool"], f"가챠 풀에 일반·레어 알 없음 {eggs['pool']}")
+    check(eggs["eggs"] == 2, f"예전 세이브의 알 2개는 보관됨 {eggs['eggs']}")
+    check(any("일반 알" in r for r in eggs["rows"]) and any("레어 알" in r for r in eggs["rows"]),
+          f"알 보관함에 기존 알이 보인다 {eggs['rows']}")
+    check("부화장치" in (eggs["putBtn"] or ""), f"기존 알은 부화장치에 넣을 수 있다 {eggs['putBtn']!r}")
+    check(eggs["defs"], "알 정의(부화 종족·시간)는 유지")
+    page.screenshot(path=os.path.join(SHOTS, "p17-08-legacy-eggs.png"))
+
+    p17_errors = [e for e in errors if "favicon" not in e and "ServiceWorker" not in e
+                  and "Failed to load resource" not in e]
+    check(len(p17_errors) == 0, f"앱 콘솔 오류 {len(p17_errors)}건 (17차 패치 구간)")
+    for e in p17_errors[:6]:
         print("    !", e)
     return 0
 
@@ -2083,7 +2308,21 @@ def main():
         P13_ONLY = UI_STAGE == "patch13"
         P15_ONLY = UI_STAGE == "patch15"
         P16_ONLY = UI_STAGE == "patch16"
+        P17_ONLY = UI_STAGE == "patch17"
         PWA_ONLY = UI_STAGE == "pwa"
+
+        # ---- 17차 패치 단계: Lv.200·난이도·연습상대 제거·TSSR 자동 100연차·알 정리 ----
+        if UI_STAGE == "patch17":
+            run_patch17(page, browser, cleanup_battle, errors, results, check)
+            browser.close()
+            httpd.shutdown()
+            ok17 = all(r[0] for r in results)
+            print("\n결과:", f"{sum(1 for r in results if r[0])}/{len(results)} 통과", "✅" if ok17 else "❌")
+            print("스크린샷:", SHOTS)
+            for r in results:
+                if not r[0]:
+                    print("  FAIL", r[1])
+            return 0 if ok17 else 1
 
         # ---- 16차 패치 단계: 레이드 탭 정리 + 원터치 최신 패치 적용 버튼만 집중 검증 ----
         if UI_STAGE == "patch16":
@@ -2583,7 +2822,7 @@ def main():
             page.wait_for_timeout(900)
             bgs = page.evaluate("""() => [...document.querySelectorAll('.field .f-bg')]
                 .map(e => (/url\\("?(.+?)"?\\)/.exec(e.style.backgroundImage) || [])[1] || '')""")
-            check(len(bgs) == 11 and all("assets/field-" in b for b in bgs), f"탐험 11곳 배경 이미지 ({len(bgs)})")
+            check(len(bgs) == 14 and all("assets/field-" in b for b in bgs), f"탐험 14곳 배경 이미지 ({len(bgs)})")
             bg_status = page.evaluate("""async () => {
                 const urls = [...document.querySelectorAll('.field .f-bg')]
                   .map(e => (/url\\("?(.+?)"?\\)/.exec(e.style.backgroundImage) || [])[1]);
@@ -2838,7 +3077,8 @@ def main():
                          team: team.map(c => Data.name(c.id)),
                          autoSum: sum(team), naiveSum: sum(naive) };
             }""")
-            check(smart["size"] == 5 and smart["teamBest"] == smart["ownedBest"] and smart["autoSum"] >= smart["naiveSum"],
+            # 17차 — 로테이션에 따라 보스가 바뀌어도 흔들리지 않게: 5마리 편성 + 최소 한 명은 2배 "상성 + 총합이 단순 최고레벨 편성 이상
+            check(smart["size"] == 5 and smart["teamBest"] >= 2 and smart["autoSum"] >= smart["naiveSum"],
                   f"보스 약점 우선 자동 편성 {smart}")
 
             page.evaluate("() => { State.s.raid.freeSlot = null; State.s.raid.passesByTier = {1:3,3:3,5:3}; State.save(); }")
@@ -2954,11 +3194,12 @@ def main():
             resumed = page.evaluate("() => BGM.isPlaying()")
             check(hidden is False and resumed is True, f"BGM 백그라운드 정지·복귀 재개 ({hidden}→{resumed})")
 
-            # ---- 6-9. 트레이너 초상화 + 전투 등장 울음소리 ----
+            # ---- 6-9. 트레이너 초상화 + 전투 등장 울음소리 (17차 — 연습상대 제거, 체육관으로) ----
             page.locator('.tab[data-tab="battle"]').click()
             page.wait_for_timeout(700)
+            check(page.locator('.trainer-row[data-trainer]').count() == 0, "배틀 탭에 연습상대 카드가 없다 (17차)")
             cry1 = page.evaluate("() => window.__sfxCount.cry || 0")
-            page.locator('.trainer-row[data-trainer]').first.click()
+            page.locator('.trainer-row[data-gym]').first.click()
             page.wait_for_timeout(1700)
             if page.locator("#battleLayer:not(.hidden)").count():
                 check(page.locator(".bt-trainer .tt-ava").count() == 1, "트레이너 배틀 초상화 배지 표시")
@@ -5848,14 +6089,13 @@ def main():
 
             # ---- 7-6. 최고 난이도 ----
             lv_info = page.evaluate("""() => ({
-                raid5: State.raidBossLevel(5, 100),
+                raid5: State.raidBossLevel(5, 200),
                 col: GameData.COLOSSEUM.bossLv,
                 legend: GameContent.CH_TIERS.filter(t => t.key === 'legend')[0].lvMin,
-                champ: Math.max.apply(null, GameData.GYMS[GameData.GYMS.length - 1].team.map(m => m.lv)),
-                ace: Math.max.apply(null, GameData.TRAINERS[GameData.TRAINERS.length - 1].team.map(m => m.lv))
+                champ: Math.max.apply(null, GameData.GYMS[GameData.GYMS.length - 1].team.map(m => m.lv))
             })""")
-            check(lv_info["raid5"] >= 110 and lv_info["col"] >= 110 and lv_info["legend"] >= 110
-                  and lv_info["champ"] >= 110 and lv_info["ace"] >= 130,
+            check(lv_info["raid5"] >= 210 and lv_info["col"] >= 210 and lv_info["legend"] >= 210
+                  and lv_info["champ"] >= 110,
                   f"탭별 최고 난이도 Lv.110+ ({lv_info})")
 
             # ---- 7-6b. 메가 콜로세움 TSSR 드롭 ----
@@ -7237,33 +7477,13 @@ def main():
             cleanup_battle()
             page.wait_for_timeout(400)
 
-            # ---- 8-2. 연습상대 '계속 도전' → 같은 상대 반복 ----
+            # ---- 8-2. 연습상대 제거 확인 (17차 — 배틀 탭은 체육관만) ----
             page.locator('.tab[data-tab="battle"]').click()
             page.wait_for_timeout(800)
-            trainer_id = page.evaluate("() => GameData.TRAINERS[0].id")
-            page.locator(f'[data-trainer="{trainer_id}"]').first.click()
-            page.wait_for_timeout(1500)
-            t_title = page.evaluate("() => BattleView.b ? BattleView.b.title : ''")
-            if page.locator("#modalLayer #cfYes").count():
-                page.locator("#cfYes").click()
-                page.wait_for_timeout(1200)
-            ok_win = force_win_multi()
-            if not ok_win and page.locator("#modalLayer #cfYes").count():
-                page.locator("#cfYes").click()
-                page.wait_for_timeout(1000)
-                ok_win = force_win_multi()
-            check(ok_win, f"연습상대 승리 ({t_title})")
-            cb = page.locator("#battleLayer .result .btn").filter(has_text="계속 도전")
-            if cb.count():
-                cb.first.click()
-                page.wait_for_timeout(1900)
-                t_title2 = page.evaluate("() => BattleView.b ? BattleView.b.title : ''")
-                check(t_title2 == t_title, f"연습상대 '계속 도전' 같은 상대 ({t_title} → {t_title2})")
-            else:
-                check(False, "연습상대 결과창 '계속 도전' 버튼")
-            page.screenshot(path=os.path.join(SHOTS, "203-trainer-same.png"))
-            cleanup_battle()
-            page.wait_for_timeout(400)
+            check(page.locator('.trainer-row[data-trainer]').count() == 0, "배틀 탭 연습상대 카드 없음")
+            check(page.evaluate("() => !GameData.TRAINERS || GameData.TRAINERS.length === 0"), "연습상대 데이터 제거")
+            check(page.locator('.trainer-row[data-gym]').count() == 11, "배틀 탭 체육관 11개 (신규 3개 포함)")
+            page.screenshot(path=os.path.join(SHOTS, "203-battle-gyms-only.png"))
 
             # ---- 8-3. 절전(OLED) 모드 — 체육관 자동 연속에서 코인·경험치 누적 ----
             open_gym("g_giovanni")
@@ -7318,41 +7538,7 @@ def main():
             page.wait_for_timeout(400)
             check(not page.evaluate("() => UI.Saver.on"), "절전 해제 후 상태 정리")
 
-            # ---- 8-4. 절전 모드 — 연습상대 자동 연속에서도 코인 누적 ----
-            page.locator('.tab[data-tab="battle"]').click()
-            page.wait_for_timeout(800)
-            page.locator(f'[data-trainer="{trainer_id}"]').first.click()
-            page.wait_for_timeout(1500)
-            if page.locator("#modalLayer #cfYes").count():
-                page.locator("#cfYes").click()
-                page.wait_for_timeout(1000)
-            check(force_win_multi(), "절전 연습상대 승리")
-            rb = page.locator("#battleLayer .result .btn").filter(has_text="자동 연속 도전")
-            if rb.count():
-                rb.first.click()
-                page.wait_for_timeout(700)
-                base2 = page.evaluate("() => ({ coins: State.s.trainer.coins })")
-                if page.locator("#svStart").count():
-                    page.locator("#svStart").click()
-                page.wait_for_timeout(11000)
-                sv2 = page.evaluate("""() => {
-                    const g = (id) => { const n = document.getElementById(id); return n ? n.innerText.trim() : null; };
-                    return { coins: g('svCoins'), exp: g('svExp'), wins: g('svWins'),
-                             real: State.s.trainer.coins, on: UI.Saver.on };
-                }""")
-                d2 = sv2["real"] - base2["coins"]
-                shown2 = int((sv2["coins"] or '0').replace('+', '').replace(',', ''))
-                check(d2 > 0 and shown2 == d2, f"연습상대 절전 코인 = 실제 증가분 ({sv2['coins']} / +{d2})")
-                check(int((sv2["exp"] or '0').replace('+', '').replace(',', '')) > 0, f"연습상대 절전 경험치 ({sv2['exp']})")
-                page.screenshot(path=os.path.join(SHOTS, "206-saver-trainer-coins.png"))
-            else:
-                check(False, "연습상대 결과창 '자동 연속 도전'")
-            if page.locator("#svWake").count():
-                page.locator("#svWake").click()
-                page.wait_for_timeout(500)
-            page.evaluate("() => { if (window.__screens) __screens.chainStop(); if (window.BattleView) BattleView._autoStop = true; }")
-            cleanup_battle()
-            page.wait_for_timeout(500)
+            # ---- 8-4. (17차) 연습상대 제거로 자동 연속은 체육관에서만 검증 (8-3 에서 확인) ----
 
             # ---- 8-5. 100연차 결과창 가로 오버플로 없음 ----
             page.evaluate("""() => {

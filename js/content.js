@@ -148,9 +148,10 @@
      일일 퀘스트
      ====================================================================== */
   const QUEST_REWARD = {
-    easy:   { coins: 250,  items: [['poke-ball', 5], ['egg-normal', 1]] },
-    normal: { coins: 400,  items: [['hyper-ball', 2], ['exp-candy-m', 1], ['egg-normal', 1]] },
-    hard:   { coins: 1000, items: [['rare-candy', 1], ['poke-candy', 3], ['egg-rare', 1]] }
+    /* 17차 패치 — 일반 알·레어 알 제거: 퀘스트 보상은 볼·경험치사탕·별의모래로 대체 */
+    easy:   { coins: 250,  items: [['poke-ball', 5], ['exp-candy-s', 1]] },
+    normal: { coins: 400,  items: [['hyper-ball', 2], ['exp-candy-m', 1], ['great-ball', 2]] },
+    hard:   { coins: 1000, items: [['rare-candy', 1], ['poke-candy', 3], ['exp-candy-l', 1]] }
   };
   const QUEST_ALLCLEAR = { coins: 1500, tickets: 2, items: [['exp-candy-l', 1], ['stardust', 50], ['poke-candy', 5]] };
   const QUEST_DIFF = {
@@ -392,20 +393,22 @@
      스페셜 챌린지 / 7성 제한전
      ====================================================================== */
   const CH_TIERS = [
+    /* 17차 패치 — Lv.200 시대: 모든 스페셜 챌린지 보스 상한을 두 배 안팎으로 넓혔다.
+       (초급 55→140 · 상급 85→170 · 7성 100→200 · 10성 130→240) */
     { key: 'beginner', label: '초급', stars: '★', party: 2, hpMul: 2.4, turnLimit: 18,
-      lvBase: 14, lvStep: 1, lvMin: 10, lvMax: 55, enemyDmg: 0.46, playerHpMul: 2.2,
+      lvBase: 14, lvStep: 1, lvMin: 10, lvMax: 140, enemyDmg: 0.46, playerHpMul: 2.2,
       ivFloor: 8, shinyRate: 1 / 48, premier: 5 },
     { key: 'advanced', label: '상급', stars: '★★★', party: 3, hpMul: 4.4, turnLimit: 22,
-      lvBase: 32, lvStep: 4, lvMin: 28, lvMax: 85, enemyDmg: 0.72, playerHpMul: 1.55,
+      lvBase: 32, lvStep: 4, lvMin: 28, lvMax: 170, enemyDmg: 0.72, playerHpMul: 1.55,
       ivFloor: 12, shinyRate: 1 / 32, premier: 8 },
     { key: 'master', label: '7성 마스터', stars: '★★★★★★★', party: 5, hpMul: 7.0, turnLimit: 34,
-      lvBase: 62, lvStep: 8, lvMin: 58, lvMax: 100, enemyDmg: 0.46, playerHpMul: 1.7,
+      lvBase: 62, lvStep: 8, lvMin: 58, lvMax: 200, enemyDmg: 0.46, playerHpMul: 1.7,
       ivFloor: 15, shinyRate: 1 / 10, premier: 12 },
     /* 5차 패치 — 10성급 · 최상위 초고난도 (7성 위)
        7차 패치 — 최고 난이도 상향: 보스 Lv.115~130 · 체력 12배 · 제한 55턴.
-       Lv.100 풀(6마리) 파티로 승률 60~85%가 되도록 시뮬레이션(tests/balance_sim.py)으로 맞췄다. */
+       17차 패치 — Lv.200 시대: 보스 Lv.225~240 (Lv.200 풀파티 기준) */
     { key: 'legend', label: '10성 레전드', stars: '★★★★★★★★★★', party: 6, hpMul: 12, turnLimit: 55,
-      lvBase: 115, lvStep: 0, lvMin: 110, lvMax: 130, enemyDmg: 0.85, playerHpMul: 1.95,
+      lvBase: 225, lvStep: 0, lvMin: 220, lvMax: 240, enemyDmg: 0.85, playerHpMul: 1.95,
       ivFloor: 20, shinyRate: 1 / 6, premier: 20 }
   ];
 
