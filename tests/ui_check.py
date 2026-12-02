@@ -2091,8 +2091,8 @@ def run_patch17(page, browser, cleanup_battle, errors, results, check):
         legend: GameContent.CH_TIERS.filter(t => t.key === 'legend')[0].lvMax,
         master: GameContent.CH_TIERS.filter(t => t.key === 'master')[0].lvMax
     })""")
-    check(scale["raid5_200"] == 220 and scale["raid5_cap"] == 230, f"5성 레이드 Lv.220 / 상한 230 {scale['raid5_200']}/{scale['raid5_cap']}")
-    check(scale["raid3_200"] == 204 and scale["raid1_cap"] == 120, f"3성 204 / 1성 상한 120 {scale['raid3_200']}/{scale['raid1_cap']}")
+    check(scale["raid5_200"] == 240 and scale["raid5_cap"] == 250, f"5성 레이드 Lv.240 / 상한 250 {scale['raid5_200']}/{scale['raid5_cap']}")
+    check(scale["raid3_200"] == 170 and scale["raid1_cap"] == 90, f"3성 상한 170 / 1성 상한 90 {scale['raid3_200']}/{scale['raid1_cap']}")
     check(scale["col"] == 225 and scale["minion"] == 215, f"콜로세움 225/215 {scale['col']}/{scale['minion']}")
     check(scale["legend"] >= 240 and scale["master"] >= 200, f"챌린지 상한 10성 240 · 7성 200 {scale['legend']}/{scale['master']}")
     page.evaluate("() => UI.Tabs.go('raid')")

@@ -502,10 +502,14 @@
 
   function raidBossLevel(tier, partnerLv) {
     const cfg = GameData.RAID.tiers[tier] || GameData.RAID.tiers[3];
-    const step = cfg.lvStep === undefined ? 4 : cfg.lvStep;
+    const pLv = partnerLv || 5;
+    /* 17차 패치 — lvStepGrow: Lv.100 을 넘으면 레벨 보정이 조금씩 커져,
+       Lv.200 에서는 보정이 두 배가 된다 (상대 레벨 비율 1.2배 유지) */
+    const grow = cfg.lvStepGrow || 0;
+    const step = (cfg.lvStep === undefined ? 4 : cfg.lvStep) + Math.max(0, pLv - 100) * grow;
     const min = cfg.lvMin || 18;
     const max = cfg.lvMax || 85;
-    return clamp(Math.max(cfg.lvBase, (partnerLv || 5) + step), min, max);
+    return clamp(Math.round(Math.max(cfg.lvBase, pLv + step)), min, max);
   }
 
   /* ---------- 11차 패치 — 2인 협동 레이드 하루 3회 · TSSR 10% ---------- */

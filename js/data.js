@@ -444,18 +444,18 @@
     tiers: {
       1: {
         // 초반 파트너 "1마리"로 편하게 이기는 입문 티어 (스타팅·초반 인기 미진화)
-        // 17차 패치 — Lv.200 시대: 파트너가 강해지면 보스도 따라 올라가되 상한을 Lv.120 로 넓혔다
+        // 17차 패치 — Lv.200 시대: 상한 42 → 90. 내 레벨 -2 (Lv.100 넘으면 조금씩 -4)를 따른다
         label: '1성', stars: '★', party: 1, hpMul: 1.35, turnLimit: 15, rewardCoins: 0, rewardExp: 320,
         passCost: 80, shinyRate: 1 / 64, ivFloor: 10, premier: 5, lvBase: 6,
-        lvStep: -2, lvMin: 5, lvMax: 120,
+        lvStep: -2, lvStepGrow: -0.02, lvMin: 5, lvMax: 90,
         enemyDmg: 0.34, playerHpMul: 2.6
       },
       3: {
         // 3마리 파티로 도전하는 중급 티어
-        // 17차 패치 — 상한 85 → 210 (내 파티 최고 레벨 +4)
+        // 17차 패치 — 상한 85 → 170. 내 파티 최고 레벨 +4 (Lv.100 넘으면 조금씩 +8)
         label: '3성', stars: '★★★', party: 3, hpMul: 3.6, turnLimit: 18, rewardCoins: 0, rewardExp: 900,
         passCost: 300, shinyRate: 1 / 32, ivFloor: 10, premier: 8, lvBase: 25, lvStep: 4,
-        lvMin: 18, lvMax: 210,
+        lvStepGrow: 0.04, lvMin: 18, lvMax: 170,
         /* 10차 패치 — 적이 PP 때문에 멈추지 않고 매 턴 공격하게 되어 0.74 → 0.62 로 낮춰
            기존의 '적당한 도전(승률 50~70%)' 난이도를 유지한다 */
         enemyDmg: 0.62, playerHpMul: 1.45
@@ -463,12 +463,12 @@
       5: {
         // 5마리 총력전. 전설·환상·600족 (6차 패치 — 더 강력한 보스 · 난이도 상향)
         // 7차 패치 — 최고 난이도 상향: 보스 레벨 = 내 파티 최고 레벨 + 20
-        // 17차 패치 — Lv.200 시대: 상한 130 → 230 (Lv.200 파티 → Lv.220 보스)
-        //   체력 12배 · 제한 42턴은 그대로 — 상대 레벨 비율이 1.2배로
-        //   유지되므로 Lv.200 풀파티도 같은 난이도 감각으로 도전하게 된다
+        // 17차 패치 — Lv.200 시대: 상한 130 → 250 · 레벨 보정도 Lv.100에서 +20,
+        //   Lv.200에서 +40으로 서서히 커져 **상대 레벨 비율(1.2배)이 그대로 유지**된다.
+        //   ★5 Lv.200 파티 시뮬레이션 승률 약 72% (7차와 같은 60~85% 구간).
         label: '5성', stars: '★★★★★', party: 5, hpMul: 12.0, turnLimit: 42, rewardCoins: 0, rewardExp: 2600,
         passCost: 500, shinyRate: 1 / 20, ivFloor: 10, premier: 10, lvBase: 46, lvStep: 20,
-        lvMin: 40, lvMax: 230,
+        lvStepGrow: 0.2, lvMin: 40, lvMax: 250,
         enemyDmg: 0.85, playerHpMul: 1.55
       }
     },
@@ -633,7 +633,8 @@
   const COLOSSEUM = {
     name: '메가 콜로세움', icon: '🌀',
     /* 7차 패치 — 최고 난이도 상향 (Lv.100 풀파티 승률 60~85% 목표로 시뮬레이션)
-       17차 패치 — Lv.200 시대: 보스 115 → 225 · 동행 105 → 215 (Lv.200 파티 +25 수준) */
+       17차 패치 — Lv.200 시대: 보스 115 → 225 · 동행 105 → 215 (+30/+25 수준).
+       ★5 Lv.200 파티 시뮬레이션 승률 약 83% 로 7차와 같은 난이도 감각 */
     bossLv: 225, minionLv: 215, hpMul: 6, minionHpMul: 1.5, turnLimit: 46,
     enemyDmg: 0.8, playerHpMul: 1.85, aiRandom: 0.06,
     /* 7차 패치 — 승리 시 낮은 확률(1.8%)로 TSSR 아이템 1종을 추가로 떨어뜨린다.

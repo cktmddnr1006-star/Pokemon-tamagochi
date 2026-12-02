@@ -1005,9 +1005,9 @@
       '상위 보상에 이상한사탕·강화사탕');
     // 10성 — 최고 난이도 (17차 패치: Lv.220~240)
     eq(chL.label, '10성 레전드', '10성 티어 라벨');
-    eq(chL.lvMin, 220, '10성 최소 Lv.220');
-    eq(S.challengeBossLevel(chL, 20), 225, '10성 보스는 최소 Lv.225 (낮은 팀도 225)');
-    eq(S.challengeBossLevel(chL, 200), 225, 'Lv.200 파티 기준 10성 보스 Lv.225');
+    eq(chL.lvMin, 225, '10성 최소 Lv.225');
+    eq(S.challengeBossLevel(chL, 20), 232, '10성 보스는 최소 Lv.232 (낮은 팀도 232)');
+    eq(S.challengeBossLevel(chL, 200), 232, 'Lv.200 파티 기준 10성 보스 Lv.232');
     ok(chL.lvMax >= 240, '10성 보스 상한 Lv.240 이상', chL.lvMax);
     eq(chL.party, 6, '10성 6마리 편성');
     ok(chL.reward.coins > chM.reward.coins * 2 && chL.reward.exp > chM.reward.exp * 2, '10성 보상은 7성의 2배 이상');
@@ -4209,12 +4209,12 @@
     eq(S.maxUsefulQty(m17, 'exp-candy-l'), 0, 'Lv.200 경험치사탕 최대 0개');
     ok(!S.useLevelItemMany(m17, 'exp-candy-l', 1).ok, 'Lv.200 에서 더 못 먹임');
     /* 배틀 보스 레벨 — Lv.200 시대 상향 */
-    eq(S.raidBossLevel(5, 200), 220, 'Lv.200 파티 → 5성 보스 Lv.220');
-    eq(S.raidBossLevel(5, 300), 230, '5성 보스 상한 Lv.230');
-    eq(S.raidBossLevel(3, 200), 204, 'Lv.200 파티 → 3성 보스 Lv.204');
-    eq(S.raidBossLevel(3, 999), 210, '3성 보스 상한 Lv.210');
-    eq(S.raidBossLevel(1, 200), 120, '1성 보스 상한 Lv.120');
-    ok(GD.RAID.tiers[5].lvMax >= 230 && GD.RAID.tiers[3].lvMax >= 210 && GD.RAID.tiers[1].lvMax >= 120, '레이드 티어 상한 세 개 모두 상향');
+    eq(S.raidBossLevel(5, 200), 240, 'Lv.200 파티 → 5성 보스 Lv.240 (+40)');
+    eq(S.raidBossLevel(5, 300), 250, '5성 보스 상한 Lv.250');
+    eq(S.raidBossLevel(3, 200), 170, 'Lv.200 파티 → 3성 보스 Lv.170 (상한)');
+    eq(S.raidBossLevel(3, 999), 170, '3성 보스 상한 Lv.170');
+    eq(S.raidBossLevel(1, 200), 90, '1성 보스 상한 Lv.90');
+    ok(GD.RAID.tiers[5].lvMax >= 250 && GD.RAID.tiers[3].lvMax >= 170 && GD.RAID.tiers[1].lvMax >= 90, '레이드 티어 상한 세 개 모두 상향');
     eq(GD.COLOSSEUM.bossLv, 225, '메가 콜로세움 보스 Lv.225');
     eq(GD.COLOSSEUM.minionLv, 215, '콜로세움 동행 Lv.215');
     ok(GC.challengeTier('legend').lvMax >= 240, '10성 챌린지 상한 Lv.240');

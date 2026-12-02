@@ -404,11 +404,10 @@
     { key: 'master', label: '7성 마스터', stars: '★★★★★★★', party: 5, hpMul: 7.0, turnLimit: 34,
       lvBase: 62, lvStep: 8, lvMin: 58, lvMax: 200, enemyDmg: 0.46, playerHpMul: 1.7,
       ivFloor: 15, shinyRate: 1 / 10, premier: 12 },
-    /* 5차 패치 — 10성급 · 최상위 초고난도 (7성 위)
-       7차 패치 — 최고 난이도 상향: 보스 Lv.115~130 · 체력 12배 · 제한 55턴.
-       17차 패치 — Lv.200 시대: 보스 Lv.225~240 (Lv.200 풀파티 기준) */
+    /* 17차 패치 — Lv.200 시대: 보스 Lv.232~250 (Lv.200 풀파티 ★5 시뮬레이션 약 73%).
+       lvStep 0 이라 파티 레벨과 무관하게 항상 lvBase(232) 에서 시작 */
     { key: 'legend', label: '10성 레전드', stars: '★★★★★★★★★★', party: 6, hpMul: 12, turnLimit: 55,
-      lvBase: 225, lvStep: 0, lvMin: 220, lvMax: 240, enemyDmg: 0.85, playerHpMul: 1.95,
+      lvBase: 232, lvStep: 0, lvMin: 225, lvMax: 250, enemyDmg: 0.85, playerHpMul: 1.95,
       ivFloor: 20, shinyRate: 1 / 6, premier: 20 }
   ];
 

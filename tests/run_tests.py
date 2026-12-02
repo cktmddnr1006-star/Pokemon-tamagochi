@@ -1066,17 +1066,17 @@ def main():
     if "while (c.lv < 100" in st17 or "c.lv = Math.min(100" in st17:
         p17_bad.append("state.js 옛 Lv.100 클램프 잔여")
     # (2) 난이도 — 레이드·콜로세움·챌린지·협동
-    for need in ["lvMax: 120,", "lvMin: 18, lvMax: 210,", "lvMin: 40, lvMax: 230,"]:
+    for need in ["lvMax: 90,", "lvMin: 18, lvMax: 170,", "lvMin: 40, lvMax: 250,"]:
         if need not in dt17:
             p17_bad.append("data.js RAID " + need + " 누락")
     if "bossLv: 225, minionLv: 215" not in dt17:
         p17_bad.append("data.js COLOSSEUM Lv.225/215 아님")
-    for need in ["lvMax: 140", "lvMax: 170", "lvMax: 200", "lvMin: 220, lvMax: 240"]:
+    for need in ["lvMax: 140", "lvMax: 170", "lvMax: 200", "lvMin: 225, lvMax: 250"]:
         if need not in ct17:
             p17_bad.append("content.js CH_TIERS " + need + " 누락")
-    if "TIER_LV = {1: (5, 120), 3: (18, 210), 5: (40, 230)}" not in csrv17 or "MAX_LV = 200" not in csrv17:
+    if "TIER_LV = {1: (5, 90), 3: (18, 170), 5: (40, 250)}" not in csrv17 or "MAX_LV = 200" not in csrv17:
         p17_bad.append("coop_server.py TIER_LV/MAX_LV 불일치")
-    if "min(240, int(body.get('bossLv')" not in csrv17:
+    if "min(250, int(body.get('bossLv')" not in csrv17:
         p17_bad.append("coop_server.py 보스 Lv 상한 240 아님")
     # (3) 새 탐험지·배틀 3개씩
     for need in ["id: 'abyss'", "lv: [115, 140]", "id: 'zenith'", "lv: [145, 175]", "id: 'eternal'", "lv: [180, 200]"]:

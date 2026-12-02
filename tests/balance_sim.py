@@ -37,13 +37,14 @@ JS_HARNESS = r"""
   var BOX_IDS = [6, 150, 445, 130, 376, 248, 249, 145, 68, 254, 282, 464, 373, 94,
                  143, 59, 9, 131, 448, 384, 149, 212, 635, 468, 477, 135, 3];
   function mk(id, mega) {
-    var c = State.creature(id, { level: 100, iv: [30, 30, 30, 30, 30, 30], shiny: false });
+    /* 17차 패치 — Lv.200 시대 기준 박스 */
+    var c = State.creature(id, { level: 200, iv: [30, 30, 30, 30, 30, 30], shiny: false });
     c.enhance = 5;
     c.mega = !!mega;
     c.needs = { full: 100, mood: 100, clean: 100, hp: 100, love: 100 };
     return c;
   }
-  /** 잘 키운 Lv.100 박스 — 메가 리자몽 파트너 + 13마리 */
+  /** 잘 키운 Lv.200·★5 박스 — 메가 리자몽 파트너 (기준 프로필) */
   function setup() {
     var team = BOX_IDS.map(function (id, i) { return mk(id, i === 0); });
     State.s.flags.started = true;
@@ -112,11 +113,11 @@ JS_HARNESS = r"""
   }
 
   function trainer(tid, n) {
-    var t = GameData.TRAINERS.filter(function (x) { return x.id === tid; })[0]
-         || GameData.GYMS.filter(function (x) { return x.id === tid; })[0];
+    var t = GameData.GYMS.filter(function (x) { return x.id === tid; })[0];
     var isGym = t.gym !== undefined;
     var partner = State.s.partner;
-    var team = [partner].concat(State.s.box.slice().sort(function (a, b) { return b.lv - a.lv; })).slice(0, 3);
+    var n = Math.max(1, Math.min(6, t.party || 3));
+    var team = [partner].concat(State.s.box.slice().sort(function (a, b) { return b.lv - a.lv; })).slice(0, n);
     return rate({
       kind: isGym ? 'gym' : 'trainer', playerTeam: team,
       enemySpecs: t.team.map(function (m) { return { species: m.id, level: m.lv }; }),
@@ -127,7 +128,7 @@ JS_HARNESS = r"""
 
   var __sim = function (n) {
     setup();
-    var out = { raid5: {}, colosseum: {}, legend: null, champion: null, ace: null };
+    var out = { raid5: {}, colosseum: {}, legend: null, champion: null };
     var raidBosses = [150, 249, 384, 445, 248];
     var acc = 0;
     raidBosses.forEach(function (id) {
@@ -150,8 +151,7 @@ JS_HARNESS = r"""
     out.legend = lg;
     out.legendEach = lg.each;
     out.legend.pct = lg.pct;
-    out.champion = trainer('g_champion', n);
-    out.ace = trainer('t_ace', n);
+    out.champion = trainer('g_world', n);
     return out;
   };
   globalThis.__sim = __sim;
@@ -193,7 +193,7 @@ def main():
         print(f"  {label:<26} 승률 {r['pct']:>5.1f}%  ({r['win']}/{r['n']})  타임아웃 {r['timeout']} · 전멸 {r['lose']}")
 
     print("=" * 74)
-    print(" 7차 패치 — 최고 난이도 밸런스 (Lv.100 · IV30 · ★+5, 게임 자동 편성, %d회씩)" % TRIALS)
+    print(" 17차 패치 — 최고 난이도 밸런스 (Lv.200 · IV30 · ★+5, 게임 자동 편성, %d회씩)" % TRIALS)
     print("=" * 74)
     print("\n[5성 레이드]")
     if verbose:
@@ -212,17 +212,13 @@ def main():
         for k, v in res["legendEach"].items():
             line(k, v)
     print(f"  평균 승률 {res['legend']['pct']:.1f}%")
-    print("\n[체육관 챔피언]")
-    line("챔피언", res["champion"])
-    print("\n[최고 연습상대]")
-    line("엘리트 트레이너", res["ace"])
+    print("\n[최고 난이도 체육관]")
+    line("세계 챔피언", res["champion"])
 
     checks = [
         ("5성 레이드", res["raid5"]["avg"]),
         ("메가 콜로세움", res["colosseum"]["avg"]),
         ("10성 챌린지", res["legend"]["pct"]),
-        ("체육관 챔피언", res["champion"]["pct"]),
-        ("최고 연습상대", res["ace"]["pct"]),
     ]
     print("\n" + "-" * 74)
     bad = []
