@@ -1825,6 +1825,158 @@ def run_patch15(page, browser, cleanup_battle, errors, results, check):
     return 0
 
 
+def run_patch16(page, browser, cleanup_battle, errors, results, check):
+    """16차 패치 UI 검증 — 레이드 탭 정리(친구 카드 맨 아래 · 규칙란 제거) + 원터치 최신 패치 적용 버튼."""
+    cleanup_battle()
+    page.evaluate("""() => {
+        const s = State.s;
+        s.flags.started = true;
+        s.trainer.coins = 50000;
+        s.trainer.level = 40;
+        s.partner = State.creature(25, { level: 60, iv: [31,31,31,31,31,31] });
+        s.partner.needs = { full: 100, mood: 100, clean: 100, hp: 100, love: 80 };
+        s.partner.isNew = false; s.partner.asleep = false;
+        s.raid.freeSlot = null;
+        s.raid.passesByTier = { 1: 2, 3: 2, 5: 2 };
+        State.save();
+        UI.closeModal();
+        document.getElementById('boot').classList.add('gone');
+        document.getElementById('hud').classList.remove('hidden');
+        document.getElementById('tabs').classList.remove('hidden');
+        document.getElementById('scr-onboard').classList.remove('active');
+        UI.Tabs.go('raid');
+    }""")
+    page.wait_for_timeout(1100)
+
+    # ---- 16-1. 레이드 규칙 카드·도움말 버튼이 사라졌다 ----
+    check(page.locator("#raidRules").count() == 0, "레이드 규칙 카드가 없다")
+    check(page.locator("#raidHelp").count() == 0, "레이드 규칙 ? 버튼이 없다")
+    check(page.locator("#scr-raid .raid-rules").count() == 0, "레이드 탭에 규칙 안내 섹션이 없다")
+
+    # ---- 16-2. 솔로 콘텐츠가 위, 협동 레이드·2인 대전 카드가 맨 아래 ----
+    order = page.evaluate("""() => {
+        const y = (sel) => { const el = document.querySelector(sel); if (!el) return null;
+            const r = el.getBoundingClientRect(); return Math.round(r.top + window.scrollY); };
+        const kids = Array.from(document.querySelectorAll('#scr-raid .wrap > *'));
+        return { col: y('#colList'), raidCards: y('#raidCards'), ch: y('#chList'), next: y('#raidNext'),
+                 coop: y('#coopCard'), pvp: y('#pvpCard'),
+                 tail: kids.slice(-2).map(e => e.id || e.className) };
+    }""")
+    check(all(order[k] is not None for k in ("col", "raidCards", "ch", "coop", "pvp")), f"레이드 섹션이 모두 있다 {order}")
+    check(order["col"] < order["raidCards"] < order["ch"] < order["next"], f"메가 콜로세움 → 레이드 보스 → 스페셜 챌린지 순서 {order}")
+    check(order["coop"] > order["next"] and order["pvp"] > order["next"],
+          f"협동·대전 카드가 다음 로테이션 안내보다 아래 {order}")
+    check(order["coop"] < order["pvp"], f"협동 레이드 다음에 2인 대전 카드 {order}")
+    check(order["tail"][0] == "coopCard" and order["tail"][1] == "pvpCard",
+          f"레이드 탭 맨 끝 두 카드가 협동·대전이다 {order['tail']}")
+    page.screenshot(path=os.path.join(SHOTS, "p16-01-raid-order-top.png"))
+    page.locator("#pvpCard").scroll_into_view_if_needed()
+    page.wait_for_timeout(400)
+    page.screenshot(path=os.path.join(SHOTS, "p16-02-raid-order-bottom.png"))
+
+    # ---- 16-3. 옮겨진 카드의 버튼도 그대로 동작한다 ----
+    page.locator("#coopOpen").click()
+    page.wait_for_timeout(600)
+    coop_sheet = page.locator("#modalLayer .sheet").inner_text() if page.locator("#modalLayer .sheet").count() else ""
+    check("2인 협동 레이드" in coop_sheet, f"협동 레이드 시트가 맨 아래 카드에서도 열린다 ({coop_sheet[:40]!r})")
+    page.evaluate("() => UI.closeModal()")
+    page.wait_for_timeout(350)
+    page.locator("#pvpOpen").click()
+    page.wait_for_timeout(600)
+    pvp_sheet = page.locator("#modalLayer .sheet").inner_text() if page.locator("#modalLayer .sheet").count() else ""
+    check("2인 실시간 대전" in pvp_sheet, f"2인 대전 시트가 맨 아래 카드에서도 열린다 ({pvp_sheet[:40]!r})")
+    page.evaluate("() => UI.closeModal()")
+    page.wait_for_timeout(350)
+
+    # ---- 16-4. 상단 우측 버튼이 '최신 패치 적용' 새로고침 버튼이다 ----
+    hud = page.evaluate("""() => {
+        const b = document.getElementById('btnRefresh');
+        if (!b) return null;
+        const r = b.getBoundingClientRect();
+        const cs = getComputedStyle(b);
+        return { exists: true, visible: !b.hidden && r.width > 20 && r.height > 20 && cs.display !== 'none'
+                            && cs.visibility !== 'hidden' && r.right <= window.innerWidth + 1,
+                 w: Math.round(r.width), h: Math.round(r.height), right: Math.round(window.innerWidth - r.right),
+                 label: b.getAttribute('aria-label'), title: b.getAttribute('title'),
+                 svg: !!b.querySelector('svg path'), cls: b.className,
+                 install: !!document.getElementById('btnInstall'),
+                 last: (function () { const btns = document.querySelectorAll('#hud .hud-right .icon-btn');
+                         return btns.length ? btns[btns.length - 1].id : ''; })() };
+    }""")
+    check(hud and hud["visible"], f"상단 우측 새로고침 버튼이 항상 보인다 {hud}")
+    check(hud and hud["label"] == "최신 패치 적용" and hud["title"] == "최신 패치 적용", f"버튼 이름이 '최신 패치 적용' {hud and hud['label']}")
+    check(hud and hud["svg"], "새로고침 아이콘(SVG)이 있다")
+    check(hud and hud["last"] == "btnRefresh" and hud["right"] < 24, f"HUD 오른쪽 끝에 붙어 있다 {hud and (hud['last'], hud['right'])}")
+    check(hud and not hud["install"], "옛 앱 설치 버튼(#btnInstall)은 없다")
+    page.screenshot(path=os.path.join(SHOTS, "p16-03-hud-refresh-btn.png"))
+
+    # ---- 16-5. 누르면 ① 세이브 저장 ② SW 캐시 전부 삭제 ③ 새 주소로 다시 열기 ----
+    page.evaluate("""async () => {
+        State.s.trainer.name = '패치테스트';
+        State.s.trainer.coins = 123456;
+        State.save();
+        window.__patchUrl = null;
+        window.__patchReload = (u) => { window.__patchUrl = u; };
+        const c = await caches.open('ptm-patch16-probe');
+        await c.put('/__probe.txt', new Response('probe'));
+        window.__cacheBefore = await caches.keys();
+        const t = document.getElementById('toasts'); if (t) t.innerHTML = '';
+    }""")
+    before = page.evaluate("() => window.__cacheBefore")
+    check(any("ptm-patch16-probe" in k for k in before), f"검증용 캐시를 만들어 둔다 {before}")
+    page.locator("#btnRefresh").click()
+    page.wait_for_timeout(1800)
+    patched = page.evaluate("""async () => {
+        let saved = {};
+        try { saved = JSON.parse(localStorage.getItem('pokemon_tamagotchi_save_v2') || '{}'); } catch (e) {}
+        return { url: window.__patchUrl, caches: await caches.keys(),
+                 name: saved.trainer ? saved.trainer.name : '', coins: saved.trainer ? saved.trainer.coins : 0,
+                 toasts: (document.getElementById('toasts') || {}).innerText || '',
+                 busy: document.getElementById('btnRefresh').getAttribute('aria-busy') };
+    }""")
+    check(patched["url"] and re.search(r"/index\.html\?v=\d{13,}$", patched["url"]) is not None,
+          f"캐시를 우회한 새 주소(?v=시각)로 다시 연다 — {patched['url']!r}")
+    check(not patched["caches"], f"누르기 전 캐시가 모두 지워졌다 {patched['caches']}")
+    check(patched["name"] == "패치테스트" and patched["coins"] == 123456,
+          f"새로고침 전에 세이브를 먼저 저장한다 ({patched['name']} / {patched['coins']}코인)")
+    check("최신 패치를 불러오는 중" in patched["toasts"], f"불러오는 중 안내가 보인다 {patched['toasts']!r}")
+    check(patched["busy"] == "true", "처리 중에는 버튼이 잠긴다")
+
+    # ---- 16-6. 연타해도 한 번만 실행된다 ----
+    first_url = patched["url"]
+    page.locator("#btnRefresh").click()
+    page.wait_for_timeout(700)
+    again = page.evaluate("() => window.__patchUrl")
+    check(again == first_url, f"두 번 눌러도 한 번만 동작한다 {first_url!r} → {again!r}")
+
+    # ---- 16-7. 진짜 새로고침 — 캐시를 비운 뒤 새 주소로 다시 열리고 세이브가 남아 있다 ----
+    page.reload(wait_until="networkidle")
+    page.wait_for_timeout(1400)
+    page.evaluate("""() => {
+        document.getElementById('boot').classList.add('gone');
+        document.getElementById('hud').classList.remove('hidden');
+        document.getElementById('tabs').classList.remove('hidden');
+        document.getElementById('scr-onboard').classList.remove('active');
+    }""")
+    page.locator("#btnRefresh").click()
+    page.wait_for_timeout(3200)
+    real = page.evaluate("""() => ({ url: location.href, name: State.s.trainer ? State.s.trainer.name : '',
+        coins: State.s.trainer ? State.s.trainer.coins : 0, hud: !document.getElementById('hud').classList.contains('hidden'),
+        version: (document.querySelector('script[src*="app.js"]') || {}).src || '' })""")
+    check("?v=" in real["url"] and not real["url"].endswith("?v=1.0.22"), f"실제로 새 주소로 다시 열린다 {real['url']!r}")
+    check(real["name"] == "패치테스트" and real["coins"] == 123456, f"새로고침 뒤에도 세이브가 그대로다 ({real['name']} / {real['coins']}코인)")
+    check(real["hud"], "다시 열린 앱이 정상으로 뜬다")
+    check("v=1.0.22" in real["version"], f"새 버전 파일을 불러온다 ({real['version']})")
+    page.screenshot(path=os.path.join(SHOTS, "p16-04-after-reload.png"))
+
+    p16_errors = [e for e in errors if "favicon" not in e and "ServiceWorker" not in e
+                  and "Failed to load resource" not in e]
+    check(len(p16_errors) == 0, f"앱 콘솔 오류 {len(p16_errors)}건 (16차 패치 구간)")
+    for e in p16_errors[:6]:
+        print("    !", e)
+    return 0
+
+
 def main():
     from playwright.sync_api import sync_playwright
 
@@ -1930,7 +2082,21 @@ def main():
         P12_ONLY = UI_STAGE == "patch12"
         P13_ONLY = UI_STAGE == "patch13"
         P15_ONLY = UI_STAGE == "patch15"
+        P16_ONLY = UI_STAGE == "patch16"
         PWA_ONLY = UI_STAGE == "pwa"
+
+        # ---- 16차 패치 단계: 레이드 탭 정리 + 원터치 최신 패치 적용 버튼만 집중 검증 ----
+        if UI_STAGE == "patch16":
+            run_patch16(page, browser, cleanup_battle, errors, results, check)
+            browser.close()
+            httpd.shutdown()
+            ok16 = all(r[0] for r in results)
+            print("\n결과:", f"{sum(1 for r in results if r[0])}/{len(results)} 통과", "✅" if ok16 else "❌")
+            print("스크린샷:", SHOTS)
+            for r in results:
+                if not r[0]:
+                    print("  FAIL", r[1])
+            return 0 if ok16 else 1
 
         # ---- 15차 패치 단계: 백그라운드 코인 파밍만 집중 검증하고 끝낸다 ----
         if UI_STAGE == "patch15":
@@ -2636,21 +2802,13 @@ def main():
                 page.screenshot(path=os.path.join(SHOTS, "28-catch-result.png"))
             leave_battle()
 
-            # ---- 6-6. 레이드 규칙 안내 + 1성 티어 + 자동 편성 ----
+            # ---- 6-6. 레이드 1성 티어 + 자동 편성 (16차 — 규칙 카드·안내 시트는 없어짐) ----
             page.locator('.tab[data-tab="raid"]').click()
             page.wait_for_timeout(1000)
             check(page.locator(".raid-hero").count() == 3, f"레이드 1성·3성·5성 카드 {page.locator('.raid-hero').count()}")
-            rtxt = page.locator("#raidRules").inner_text()
-            check("매 정각" in rtxt and "무료" in rtxt and "1성" in rtxt, f"레이드 규칙 카드 {rtxt.replace(chr(10), ' ')[:46]}")
-            page.locator("#raidHelp").click()
-            page.wait_for_timeout(600)
-            sheet = page.locator("#modalLayer .sheet").inner_text()
-            kws = ["도전 횟수", "레이드 패스", "티어 구성", "무료 1회", "IV 10", "자동 편성", "1성", "3성", "5성"]
-            missing = [k for k in kws if k not in sheet]
-            check(not missing, f"레이드 규칙 시트 항목 {missing or '모두 포함'}")
-            page.screenshot(path=os.path.join(SHOTS, "29-raid-rules.png"))
-            page.locator("#ruleClose").click()
-            page.wait_for_timeout(400)
+            check(page.locator("#raidRules").count() == 0, "레이드 규칙 카드가 없다 (16차)")
+            check(page.locator("#raidHelp").count() == 0, "레이드 규칙 ? 버튼이 없다 (16차)")
+            page.screenshot(path=os.path.join(SHOTS, "29-raid-no-rules.png"))
 
             sizes = page.evaluate("""() => {
                 const p = State.raidPlan(State.raidSlot());

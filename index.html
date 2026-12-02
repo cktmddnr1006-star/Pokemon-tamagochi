@@ -10,12 +10,12 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="포켓몬 다마고치">
-<link rel="manifest" href="manifest.json?v=1.0.21">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=1.0.21">
-<link rel="icon" href="icons/icon.svg?v=1.0.21" type="image/svg+xml">
+<link rel="manifest" href="manifest.json?v=1.0.22">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=1.0.22">
+<link rel="icon" href="icons/icon.svg?v=1.0.22" type="image/svg+xml">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=1.0.21">
+<link rel="stylesheet" href="css/style.css?v=1.0.22">
 </head>
 <body>
 <div id="app" class="app">
@@ -57,8 +57,9 @@
         <svg viewBox="0 0 24 24" class="ico"><path d="M6 8h12l-1.2 11.2a2 2 0 0 1-2 1.8H9.2a2 2 0 0 1-2-1.8L6 8Z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg>
         <span class="dot-badge hidden" id="bagDot"></span>
       </button>
-      <button class="icon-btn" id="btnInstall" aria-label="앱 설치" hidden>
-        <svg viewBox="0 0 24 24" class="ico"><path d="M12 4v10m0 0 4-4m-4 4-4-4"/><path d="M5 18h14"/></svg>
+      <!-- 16차 패치 — 앱 설치 버튼 자리: 누르면 세이브를 저장하고 최신 패치를 바로 적용하는 새로고침 버튼 -->
+      <button class="icon-btn patch-btn" id="btnRefresh" aria-label="최신 패치 적용" title="최신 패치 적용">
+        <svg viewBox="0 0 24 24" class="ico"><path d="M20.5 12a8.5 8.5 0 1 1-2.49-6.01"/><path d="M20.5 3.6v5.8h-5.8"/></svg>
       </button>
     </div>
   </header>
@@ -145,16 +146,16 @@
   <div class="rotate-hint" id="rotateHint">가로 화면에서 더 넓게 즐길 수 있어요</div>
 </div>
 
-<script src="js/types.js?v=1.0.21"></script>
-<script src="js/data.js?v=1.0.21"></script>
-<script src="js/content.js?v=1.0.21"></script>
-<script src="js/gacha.js?v=1.0.21"></script>
-<script src="js/state.js?v=1.0.21"></script>
-<script src="js/sfx.js?v=1.0.21"></script>
-<script src="js/bgm.js?v=1.0.21"></script>
-<script src="js/battle.js?v=1.0.21"></script>
-<script src="js/ui.js?v=1.0.21"></script>
-<script src="js/screens.js?v=1.0.21"></script>
-<script src="js/app.js?v=1.0.21"></script>
+<script src="js/types.js?v=1.0.22"></script>
+<script src="js/data.js?v=1.0.22"></script>
+<script src="js/content.js?v=1.0.22"></script>
+<script src="js/gacha.js?v=1.0.22"></script>
+<script src="js/state.js?v=1.0.22"></script>
+<script src="js/sfx.js?v=1.0.22"></script>
+<script src="js/bgm.js?v=1.0.22"></script>
+<script src="js/battle.js?v=1.0.22"></script>
+<script src="js/ui.js?v=1.0.22"></script>
+<script src="js/screens.js?v=1.0.22"></script>
+<script src="js/app.js?v=1.0.22"></script>
 </body>
 </html>

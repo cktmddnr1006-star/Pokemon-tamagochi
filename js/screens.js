@@ -783,15 +783,9 @@
     const pass = S().raidPassState();
     el.innerHTML = `<div class="wrap">
       <div class="sec-head"><div><h2>레이드</h2><p>매 정각, 강력한 보스가 바뀝니다.</p></div>
-        <div style="display:flex;align-items:center;gap:6px">
-          <button class="rule-q" id="raidHelp" aria-label="레이드 규칙 보기">?</button>
-          <div class="idx">${S().s.raid.wins || 0} 승</div>
-        </div>
+        <div class="idx">${S().s.raid.wins || 0} 승</div>
       </div>
-      ${raidRulesCard(pass)}
       ${dayBadgeHtml()}
-      ${coopCardHtml()}
-      ${pvpCardHtml()}
       <div class="sec-head" style="margin-top:16px"><div><h2 style="font-size:17px">🌀 메가 콜로세움</h2>
         <p>메가 진화한 친구와 함께하는 하루 1회 특별전</p></div></div>
       <div id="colList" class="stagger"></div>
@@ -813,10 +807,13 @@
         <span>무료 패스 ${pass.freeUsed ? '사용함' : '사용 가능'} · 보유 1성 ${pass.passesByTier[1]} · 3성 ${pass.passesByTier[3]} · 5성 ${pass.passesByTier[5]}</span>
       </div>
       <p class="hint">레이드 보스는 체력이 높고 제한 턴 안에 쓰러뜨려야 해요.<br>승리하면 프리미어볼로 보스를 포획할 수 있고, IV 10 이상이 보장됩니다.<br>패스는 티어별로 따로 쌓입니다 — 1성 80${coin()} · 3성 300${coin()} · 5성 500${coin()} (무료 패스는 1시간에 한 번, 어느 티어든).</p>
+      <!-- 16차 패치 — 2인 협동 레이드 · 2인 실시간 대전 카드는 솔로 콘텐츠(메가 콜로세움·레이드 보스·스페셜 챌린지) 아래 맨 끝으로 -->
+      <div class="sec-head" style="margin-top:22px"><div><h2 style="font-size:17px">친구와 함께</h2>
+        <p>같은 Wi-Fi · 맥에서 실행하기.command 서버를 켰을 때</p></div></div>
+      ${coopCardHtml()}
+      ${pvpCardHtml()}
     </div>`;
     renderRaidCards(el, plan, pass);
-    const help = el.querySelector('#raidHelp');
-    if (help) help.onclick = () => openRaidRules(plan, pass);
     /* 10차 패치 — 2인 협동 레이드 시트 */
     const coopOpen = el.querySelector('#coopOpen');
     if (coopOpen) coopOpen.onclick = () => {
@@ -829,8 +826,6 @@
       if (global.SFX) global.SFX.tap();
       Pvp.openSheet();
     };
-    const rulesBtn = el.querySelector('#raidRulesBtn');
-    if (rulesBtn) rulesBtn.onclick = () => openRaidRules(plan, pass);
     const reroll = el.querySelector('#raidReroll');
     if (reroll) reroll.onclick = async () => {
       const ok = await global.UI.confirmBox(
@@ -854,67 +849,6 @@
     every(1000, () => updateRaidCountdown(plan));
   };
 
-  /* ---------------- 레이드 규칙 (카드 + ? 안내 시트) ---------------- */
-  function raidRulesCard(pass) {
-    pass = pass || S().raidPassState();
-    const t1 = GameData.RAID.tiers[1].passCost, t3 = GameData.RAID.tiers[3].passCost, t5 = GameData.RAID.tiers[5].passCost;
-    return `<div class="raid-rules" id="raidRules">
-      <button class="rr-head" id="raidRulesBtn" aria-label="레이드 규칙 자세히 보기">
-        <span class="rr-q">?</span>
-        <span class="rr-t">레이드 규칙</span>
-        <span class="rr-sub">매 정각 로테이션 · 1시간마다 무료 1회</span>
-        <span class="rr-more">자세히 ›</span>
-      </button>
-      <div class="rr-chips">
-        <span class="chip"><b>무료</b>${pass.freeUsed ? '이번 시간대 사용함' : '1회 사용 가능'}</span>
-        <span class="chip"><b>패스</b>1성 ${pass.passesByTier[1]} · 3성 ${pass.passesByTier[3]} · 5성 ${pass.passesByTier[5]}</span>
-        <span class="chip"><b>가격</b>${t1} / ${t3} / ${t5}</span>
-        <span class="chip"><b>티어</b>1성 · 3성 · 5성</span>
-      </div>
-    </div>`;
-  }
-
-  function openRaidRules(plan, pass) {
-    pass = pass || S().raidPassState();
-    plan = plan || S().raidPlan(S().raidSlot());
-    const t1 = GameData.RAID.tiers[1], t3 = GameData.RAID.tiers[3], t5 = GameData.RAID.tiers[5];
-    const html = `<div class="sheet-grip"></div>
-      <h3>레이드 규칙</h3>
-      <p class="sheet-sub">1시간마다 보스가 바뀌고, 패스 하나로 한 번 도전합니다.</p>
-      <div class="rule-list">
-        <div class="rule"><span class="rl-ico">🕐</span><div>
-          <div class="rl-t">도전 횟수</div>
-          <p>하루 제한은 없어요. <b>매 정각(1시간)</b> 로테이션이 바뀔 때마다 <b>무료 1회</b> 도전할 수 있고,
-          정각이 지나면 무료 횟수가 다시 채워집니다.</p></div></div>
-        <div class="rule"><span class="rl-ico">🎟️</span><div>
-          <div class="rl-t">레이드 패스 (티어별)</div>
-          <p>같은 시간대에 <b>1성·3성·5성을 둘 다(모두)</b> 돌거나, 실패 후 재도전·연속 파밍할 때 사용해요.
-          무료 1회를 쓴 뒤에는 <b>그 티어의 패스</b>가 자동으로 소모되고, 없으면 코인으로 구매합니다
-          (1성 ${t1.passCost}${coin()} · 3성 ${t3.passCost}${coin()} · 5성 ${t5.passCost}${coin()}).
-          패스는 티어별로 따로 쌓이며, 다른 티어의 패스로는 입장할 수 없어요.</p></div></div>
-        <div class="rule"><span class="rl-ico">🧭</span><div>
-          <div class="rl-t">자동 편성</div>
-          <p>파트너와 박스 중에서 <b>보스 약점을 찌르는 기술</b>과 <b>보스 공격에 대한 내성</b>,
-          레벨·개체값(전투력)을 합산한 점수 순으로 티어 인원만큼 자동 편성합니다.
-          도전 확인 창에서 누가 나가는지 미리 볼 수 있어요.</p></div></div>
-        <div class="rule"><span class="rl-ico">⭐</span><div>
-          <div class="rl-t">티어 구성</div>
-          <p>일반 야생과 구분해 세 단계로 운영해요.<br>
-          <b>1성</b> — 종족값 480 미만 전 세대(602종), <b>1마리</b>로 도전하는 입문 난이도<br>
-          <b>3성</b> — 종족값 480~599 진화체·강한 포켓몬(363종), <b>3마리</b> 파티<br>
-          <b>5성</b> — 전설·환상·600족(60종), <b>5마리</b> 총력전<br>
-          세 티어를 합치면 <b>도감 1,025종 전부</b>가 등장합니다.<br>
-          모든 티어 승리 시 <b>IV 10 이상 보장</b>과 <b>이로치 확률 업</b>
-          (1성 1/${Math.round(1 / t1.shinyRate)} · 3성 1/${Math.round(1 / t3.shinyRate)} · 5성 1/${Math.round(1 / t5.shinyRate)})이 적용됩니다.</p></div></div>
-      </div>
-      <div class="rule-now">지금 이 시간대 보스 — <b>★ ${Data.name(plan.entries[0].species)}</b> ·
-        <b>★★★ ${Data.name(plan.entries[1].species)}</b> · <b>★★★★★ ${Data.name(plan.entries[2].species)}</b><br>
-        무료 패스 ${pass.freeUsed ? '사용함' : '사용 가능'} · 보유 1성 ${pass.passesByTier[1]} · 3성 ${pass.passesByTier[3]} · 5성 ${pass.passesByTier[5]}${plan.rerolled ? ' · <b>재갱신 적용</b>' : ''}</div>
-      <button class="btn primary wide" id="ruleClose" style="margin-top:14px">확인</button>`;
-    global.UI.modal(html, (root) => {
-      root.querySelector('#ruleClose').onclick = () => global.UI.closeModal();
-    }, { tall: true });
-  }
   function updateRaidCountdown(plan) {
     const nodes = document.querySelectorAll('[data-cd-raid]');
     if (!nodes.length) return;

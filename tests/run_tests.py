@@ -972,6 +972,76 @@ def main():
     if p15_bad:
         missing.append("15차 정적 검사")
 
+    # ---- 16차 패치 정적 검사 (레이드 탭 정리 · 친구 카드 맨 아래 · 원터치 최신 패치 적용) ----
+    print("\n[16차 패치 정적 검사]")
+    p16_bad = []
+    scr16 = read("js/screens.js")
+    app16 = read("js/app.js")
+    idx16 = read("index.html")
+    css16 = read("css/style.css")
+    readme16 = read("README.md")
+    guide16 = read("사용법_Mac.md")
+    # (1) 레이드 규칙 카드·? 도움말·안내 시트가 사라졌다
+    for gone in ["raidRulesCard", "openRaidRules", 'id="raidRules"', 'id="raidHelp"', 'id="raidRulesBtn"']:
+        if gone in scr16:
+            p16_bad.append("screens.js 에 옛 레이드 규칙 코드가 남음: " + gone)
+    # (2) 레이드 탭 순서 — 솔로 콘텐츠 먼저, 협동/대전 카드는 맨 끝
+    m = re.search(r"Screens\.raid = function \(\) \{(.*?)\n  \};", scr16, re.S)
+    raid_body = m.group(1) if m else ""
+    if not raid_body:
+        p16_bad.append("Screens.raid 본문을 찾지 못함")
+    else:
+        seq = ['id="colList"', 'id="raidCards"', 'id="chList"', 'id="raidNext"',
+               '${coopCardHtml()}', '${pvpCardHtml()}']
+        pos = [raid_body.find(s) for s in seq]
+        if any(p < 0 for p in pos):
+            p16_bad.append("레이드 섹션 순서 확인 불가: " + str(pos))
+        elif pos != sorted(pos):
+            p16_bad.append("레이드 탭 순서가 콜로세움→레이드→챌린지→협동→대전 이 아님 " + str(pos))
+        if raid_body.count("${coopCardHtml()}") != 1 or raid_body.count("${pvpCardHtml()}") != 1:
+            p16_bad.append("협동/대전 카드가 레이드 화면에 한 번만 들어가지 않음")
+    # (3) 상단 버튼 — 앱 설치 → 최신 패치 적용(새로고침)
+    for need in ['id="btnRefresh"', 'aria-label="최신 패치 적용"']:
+        if need not in idx16:
+            p16_bad.append("index.html " + need + " 누락")
+    if "btnInstall" in idx16:
+        p16_bad.append("index.html 에 옛 설치 버튼(btnInstall)이 남음")
+    # (4) 동작 순서 — ① 세이브 저장 ② 캐시 전부 삭제 + sw.js 갱신 ③ 캐시 우회 새 주소
+    for need in ["function applyPatch", "getElementById('btnRefresh')", "caches.keys()",
+                 "caches.delete(k)", "getRegistrations()", "r.update()",
+                 "location.pathname", "'?v=' + Date.now()", "location.replace(next)"]:
+        if need not in app16:
+            p16_bad.append("app.js " + need + " 누락")
+    m = re.search(r"async function applyPatch\(btn\) \{(.*?)\n  \}\n", app16, re.S)
+    ap_body = m.group(1) if m else ""
+    if not ap_body:
+        p16_bad.append("app.js applyPatch 본문을 찾지 못함")
+    else:
+        i_save, i_cache, i_go = ap_body.find("S().save()"), ap_body.find("caches.keys()"), ap_body.find("location.replace(next)")
+        if not (0 <= i_save < i_cache < i_go):
+            p16_bad.append("applyPatch 순서가 저장→캐시 삭제→새로고침 이 아님 (%s/%s/%s)" % (i_save, i_cache, i_go))
+        if "__patchReload" not in ap_body:
+            p16_bad.append("applyPatch 검증 훅(__patchReload) 누락")
+    if "beforeinstallprompt" in app16:
+        p16_bad.append("app.js 에 옛 설치 프롬프트 처리가 남음")
+    for need in [".icon-btn.patch-btn", "patchSpin"]:
+        if need not in css16:
+            p16_bad.append("style.css " + need + " 누락")
+    # (5) 버전 · 문서
+    if "const VERSION = 'v1.0.22'" not in read("sw.js"):
+        p16_bad.append("sw.js VERSION 이 v1.0.22 가 아님")
+    if CURV != "v1.0.22":
+        p16_bad.append("현재 버전이 v1.0.22 가 아님 (%s)" % CURV)
+    if html12.count("?v=" + CURN) < 12:
+        p16_bad.append("index.html ?v=%s 링크 부족" % CURN)
+    if "16차 패치 (v1.0.22)" not in readme16 or "최신 패치 적용" not in readme16:
+        p16_bad.append("README.md 16차 패치/최신 패치 적용 설명 누락")
+    if "16차 패치" not in guide16 or "최신 패치 적용" not in guide16:
+        p16_bad.append("사용법_Mac.md 16차 패치 안내 누락")
+    print("  16차 항목:", "모두 확인" if not p16_bad else "문제 " + ", ".join(p16_bad))
+    if p16_bad:
+        missing.append("16차 정적 검사")
+
     # ---- 7차 패치: 절전 모드 수면 이미지 (스타팅 27 + 피카추·이부이 = 29종, 1장 = 1마리) ----
     import hashlib
     import struct

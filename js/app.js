@@ -1,5 +1,5 @@
 /* ==========================================================================
-   app.js — 부트스트랩 · 스타팅 선택 · HUD · 설치 · 오프라인 정산
+   app.js — 부트스트랩 · 스타팅 선택 · HUD · 최신 패치 적용 · 오프라인 정산
    ========================================================================== */
 (function (global) {
   'use strict';
@@ -236,6 +236,43 @@
     return r;
   }
 
+  /* ---------------- 최신 패치 적용 (16차 패치) ----------------
+     상단 우측 새로고침 버튼 — 세이브를 먼저 저장하고, 서비스 워커 캐시를 모두 비운 뒤
+     캐시를 우회한 새 주소로 다시 열어 앱을 껐다 켜지 않아도 최신 버전이 뜨게 한다. */
+  let __patching = false;
+  async function applyPatch(btn) {
+    if (__patching) return false;
+    __patching = true;
+    if (btn) { btn.classList.add('busy'); btn.setAttribute('aria-busy', 'true'); }
+    try {
+      S().save();                                     // ① 지금 세이브를 먼저 저장
+      if (global.UI) global.UI.toast('최신 패치를 불러오는 중…', undefined, 2200);
+      if (global.caches && caches.keys) {              // ② SW 캐시를 전부 비운다
+        const keys = await caches.keys();
+        await Promise.all(keys.map(k => caches.delete(k).catch(() => false)));
+      }
+      if (global.navigator && navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        const regs = await navigator.serviceWorker.getRegistrations();   // 새 sw.js 확인
+        await Promise.all(regs.map(r => {
+          try { return Promise.resolve(r.update()).catch(() => null); } catch (e) { return null; }
+        }));
+      }
+      await new Promise(r => setTimeout(r, 320));      // 토스트가 한 번 보이게
+      const next = (global.location.pathname || '/') + '?v=' + Date.now();
+      /* ③ 캐시 없는 새 주소로 다시 열기 (테스트에서는 __patchReload 로 주소만 확인) */
+      if (typeof global.__patchReload === 'function') global.__patchReload(next);
+      else global.location.replace(next);
+      return true;
+    } catch (err) {
+      __patching = false;
+      if (btn) { btn.classList.remove('busy'); btn.removeAttribute('aria-busy'); }
+      S().save();
+      if (global.UI) global.UI.toast('새로고침하지 못했어요. 잠시 뒤 다시 눌러 주세요.', 'bad', 2600);
+      return false;
+    }
+  }
+  global.__applyPatch = applyPatch;
+
   /* ---------------- 이벤트 바인딩 ---------------- */
   function bindGlobal() {
     document.querySelectorAll('.tab').forEach(tab => {
@@ -262,14 +299,11 @@
       badge.onclick = () => global.UI.openNickname();
     }
 
-    const install = document.getElementById('btnInstall');
-    if (install) install.onclick = async () => {
-      if (!global.__deferredPrompt) return;
-      global.__deferredPrompt.prompt();
-      const res = await global.__deferredPrompt.userChoice;
-      if (res.outcome === 'accepted') { global.UI.toast('앱이 설치되었어요!', 'good'); install.hidden = true; }
-      global.__deferredPrompt = null;
-    };
+    /* 16차 패치 — 상단 우측 '원터치 최신 패치 적용(새로고침)'
+       ① 지금 세이브를 먼저 저장 ② 서비스 워커 캐시를 모두 비우고 sw.js 갱신 확인
+       ③ 캐시를 우회한 새 주소(?v=시각)로 다시 열기 — 앱을 껐다 켜지 않아도 최신 버전 */
+    const refresh = document.getElementById('btnRefresh');
+    if (refresh) refresh.onclick = () => applyPatch(refresh);
 
     // 화면 전환 시 타이머 정리
     const origGo = global.UI.Tabs.go;
@@ -341,12 +375,6 @@
       S().save();
     });
 
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      global.__deferredPrompt = e;
-      const btn = document.getElementById('btnInstall');
-      if (btn) btn.hidden = false;
-    });
     window.addEventListener('appinstalled', () => {
       global.UI.toast('홈 화면에 추가되었습니다!', 'good');
     });
