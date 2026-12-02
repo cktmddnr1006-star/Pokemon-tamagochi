@@ -1,8 +1,10 @@
 /* ==========================================================================
    sw.js — 포켓몬 다마고치 서비스 워커
-   앱 셸은 설치 시 선캐시, 공식 아트워크는 런타임 캐시(LRU 700장)
+     · 앱 셸(HTML/JS/CSS/JSON)은 **Network-First** — 패치 직후 구버전 JS 가
+       잠시 실행되던 문제를 막는다. 네트워크가 없을 때만 캐시로 폴백한다.
+     · 공식 아트워크는 런타임 캐시(LRU 700장) 그대로.
    ========================================================================== */
-const VERSION = 'v1.0.23';
+const VERSION = 'v1.0.24';
 const SHELL = 'ptm-shell-' + VERSION;
 const ART = 'ptm-art-' + VERSION;
 
@@ -100,16 +102,60 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 앱 셸: 캐시 우선 → 네트워크 → 캐시 저장
+  /* 18차 패치 — 앱 셸은 Network-First.
+     `.html`·`.js`·`.css`·`.json`·manifest 와 화면 이동(navigate)은 항상 네트워크를 먼저 본다.
+     `cache: 'no-store'` 로 브라우저 HTTP 캐시(GitHub Pages 10분)까지 건너뛰어,
+     패치 직후에도 새 파일이 바로 실행된다. 네트워크가 없거나 4초 안에 응답이 없으면
+     설치 때 저장해 둔 캐시로 폴백한다. */
+  const NET_FIRST_RE = /\.(?:html|js|css|json|webmanifest)$/i;
+  function isShellRequest() {
+    if (req.mode === 'navigate') return true;
+    const path = url.pathname.replace(/\/$/, '/index.html');
+    if (NET_FIRST_RE.test(path)) return true;
+    return SHELL_FILES.some((f) => {
+      const p = f.replace(/^\.\//, '/');
+      return p === url.pathname || p.replace(/\/$/, '/index.html') === path;
+    });
+  }
+  async function networkFirst(req, cache) {
+    try {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
+      let res;
+      try {
+        /* 화면 이동(navigate) 요청은 new Request(req) 로 다시 만들 수 없다(브라우저 규칙).
+           같은 주소로 no-store 요청을 새로 만들어 최신 HTML 을 받는다. */
+        const fresh = req.mode === 'navigate'
+          ? new Request(req.url, { cache: 'no-store', credentials: req.credentials || 'same-origin', redirect: 'follow' })
+          : new Request(req, { cache: 'no-store' });
+        res = await fetch(fresh, ctrl ? { signal: ctrl.signal } : undefined);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+      if (res && res.ok) {
+        try { await cache.put(req, res.clone()); } catch (e) { /* 저장 실패는 무시 */ }
+        return res;
+      }
+      throw new Error('bad response ' + (res && res.status));
+    } catch (err) {
+      const hit = await cache.match(req, { ignoreSearch: true });
+      if (hit) return hit;
+      if (req.mode === 'navigate') {
+        const fallback = await cache.match('./index.html');
+        if (fallback) return fallback;
+      }
+      return new Response('오프라인입니다. 한 번 실행한 뒤에는 오프라인에서도 동작합니다.', {
+        status: 503,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+      });
+    }
+  }
   event.respondWith((async () => {
     const cache = await caches.open(SHELL);
+    if (isShellRequest()) return networkFirst(req, cache);
+    /* 그 밖의 정적 자원(이미지·폰트 등)은 캐시 우선 → 네트워크 */
     const hit = await cache.match(req, { ignoreSearch: true });
-    if (hit) {
-      if (req.mode === 'navigate' || url.pathname.endsWith('.json')) {
-        fetch(req).then((res) => { if (res && res.ok) cache.put(req, res); }).catch(() => {});
-      }
-      return hit;
-    }
+    if (hit) return hit;
     try {
       const res = await fetch(req);
       if (res && res.ok) cache.put(req, res.clone());
@@ -119,10 +165,7 @@ self.addEventListener('fetch', (event) => {
         const fallback = await cache.match('./index.html');
         if (fallback) return fallback;
       }
-      return new Response('오프라인입니다. 한 번 실행한 뒤에는 오프라인에서도 동작합니다.', {
-        status: 503,
-        headers: { 'Content-Type': 'text/plain; charset=utf-8' }
-      });
+      return new Response('오프라인입니다.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     }
   })());
 });

@@ -195,8 +195,6 @@
     'poke-candy': '포켓몬 사탕',
     'link-cable': '연결의끈',
     'stardust': '별의모래',
-    'egg-normal': '일반 알',
-    'egg-rare': '레어 알',
     'egg-special': '스페셜 알',
     'egg-mythic': '신화의 알',
     'master-ball': '마스터볼',
@@ -239,7 +237,7 @@
     },
     'tssr-enhance-core': {
       name: '초월 강화 코어', icon: '🧬', target: 'creature',
-      desc: '사탕·별의모래 없이 ★강화를 한 번에 +3단계 (최대 ★+10)',
+      desc: '사탕·별의모래 없이 ★강화를 한 번에 +3단계 (최대 ★+35)',
       effect: 'enhance-3'
     }
   };
@@ -416,12 +414,12 @@
     { id: 'g_league', name: '사천왕', gym: '포켓몬 리그', type: 'fighting', emoji: '⚔️', lv: 165,
       party: 5,
       team: [{ id: 448, lv: 158 }, { id: 68, lv: 160 }, { id: 475, lv: 162 }, { id: 445, lv: 164 }, { id: 6, lv: 168 }],
-      reward: { coins: 22000, exp: 18000, item: 'master-ball', n: 1 } },
+      reward: { coins: 22000, exp: 18000, item: 'tssr-shiny-capsule', n: 1 } },
     { id: 'g_world', name: '세계 챔피언', gym: '월드 토너먼트', type: 'dragon', emoji: '🏆', lv: 196,
       party: 6,
       team: [{ id: 130, lv: 188 }, { id: 373, lv: 190 }, { id: 376, lv: 192 }, { id: 445, lv: 194 },
              { id: 149, lv: 196 }, { id: 384, lv: 198 }],
-      reward: { coins: 45000, exp: 40000, item: 'master-ball', n: 2 } }
+      reward: { coins: 45000, exp: 40000, item: 'tssr-crown', n: 1 } }
   ];
 
   /* ---------------- 레이드 ---------------- */
@@ -489,7 +487,7 @@
     dailyLimit: 3,
     captureIvTotal: 135,        // state.js 등급 기준 S=132 · SSS=158 → 135 이상이면 최소 S
     tssrDrop: 0.10,             // 클리어 시 TSSR 1종 드롭 확률
-    TSSR_ITEMS: ['master-ball', 'egg-mythic', 'tssr-crown', 'tssr-shiny-capsule'],
+    TSSR_ITEMS: ['egg-mythic', 'tssr-crown', 'tssr-shiny-capsule'],
     exp: { 1: 420, 3: 980, 5: 2600 },
     duo: {
       hpMul: { 1: 2.45, 3: 2.55, 5: 2.75 },   // 1P 기준 체력 → 2인 체력 배율(보정 전 기본값)
@@ -515,7 +513,7 @@
     balMax: 2.00,                //  … 상한
     coins: 1000,                 // 정상 종료 시 양쪽 모두에게 주는 코인
     tssrDrop: 0.01,              // 양쪽 각자 TSSR 드롭 확률 (1%)
-    TSSR_ITEMS: ['master-ball', 'egg-mythic', 'tssr-crown', 'tssr-shiny-capsule'],
+    TSSR_ITEMS: ['egg-mythic', 'tssr-crown', 'tssr-shiny-capsule'],
     maxLog: 40
   };
 
@@ -640,9 +638,10 @@
     /* 7차 패치 — 승리 시 낮은 확률(1.8%)로 TSSR 아이템 1종을 추가로 떨어뜨린다.
        포획 기회는 주지 않는 보상 전용 특별전 그대로. */
     tssrDrop: 0.018,
-    /* 9차 패치 — TSSR 등급은 정확힠 4종 (마스터볼 · 대단한 특훈 왕관 · 신화의 알 · 이로치 캡슐).
-       빛나는 부적 · 초월 강화 코어는 신규 획득 경로에서 빠졌다. (기존 세이브 가방에서는 그대로 사용 가능) */
-    TSSR_ITEMS: ['master-ball', 'egg-mythic', 'tssr-crown', 'tssr-shiny-capsule'],
+    /* 18차 패치 — TSSR 등급 신규 획득은 정확히 3종 (신화의 알 · 대단한 특훈 왕관 · 이로치 캡슐).
+       마스터볼은 모든 획득 경로에서 빠졌고(기존 세이브의 볼은 그대로 사용 가능),
+       빛나는 부적 · 초월 강화 코어도 기존 세이브 가방에서만 쓸 수 있다. */
+    TSSR_ITEMS: ['egg-mythic', 'tssr-crown', 'tssr-shiny-capsule'],
     /** 보스 후보 — 전설·환상 */
     BOSSES: [150, 249, 250, 382, 383, 384, 483, 484, 487, 493, 717, 800, 888, 890, 1007, 1024],
     /** 동행 후보 — 600족·강력 진화체 */
@@ -658,7 +657,8 @@
     'great-ball':  { name: '슈퍼볼',   mult: 1.6, icon: '🔵', price: 350, desc: '포획률 1.6배.' },
     'hyper-ball':  { name: '하이퍼볼', mult: 2.2, icon: '🟡', price: 800, desc: '포획률 2.2배.' },
     'premier-ball':{ name: '프리미어볼', mult: 1.4, icon: '⚪', price: 600, desc: '레이드 승리 기념 볼. 레이드에서만 쓸 수 있다.' },
-    'master-ball': { name: '마스터볼', mult: 255, icon: '🟣', price: 8000, desc: '어떤 포켓몬이든 거의 놓치지 않는 최강의 볼. 출석부 28일 완주 보상으로만 얻을 수 있다.' }
+    /* 18차 패치 — 마스터볼은 신규 획득 경로가 없다. 기존 세이브가 가진 볼은 그대로 던질 수 있게 정의만 남긴다. */
+    'master-ball': { name: '마스터볼', mult: 255, icon: '🟣', price: 8000, desc: '어떤 포켓몬이든 거의 놓치지 않는 최강의 볼. (기존 세이브 전용 · 신규 획득 없음)' }
   };
 
   const SHOP = [
@@ -682,13 +682,14 @@
        · 8차에서 이미 1/5 로 내린 알(egg-*) 판매가는 이번 하향에서 제외.
        · 10분의 1이 소수로 떨어지는 값은 반올림하고, 최소 1코인은 남긴다. */
   const SELL_PRICE = {
-    'poke-ball': 6, 'great-ball': 18, 'hyper-ball': 40, 'premier-ball': 30, 'master-ball': 400,
+    'poke-ball': 6, 'great-ball': 18, 'hyper-ball': 40, 'premier-ball': 30,
     'oran-berry': 4, 'sitrus-berry': 11,
     'rare-candy': 90, 'exp-candy-s': 15, 'exp-candy-m': 45, 'exp-candy-l': 120,
     'poke-candy': 3, 'stardust': 1,
     'link-cable': 90, 'evo-candy': 130,
-    /* 7차 패치 — 알 판매가 (등급별)  · 8차 패치 — 기존 금액의 정확히 1/5로 하향 (10차 제외) */
-    'egg-normal': 60, 'egg-rare': 180, 'egg-special': 500, 'egg-mythic': 1200,
+    /* 7차 패치 — 알 판매가 (등급별)  · 8차 패치 — 기존 금액의 정확히 1/5로 하향 (10차 제외)
+       18차 패치 — 일반·레어 알 제거로 스페셜·신화의 알만 남는다. */
+    'egg-special': 500, 'egg-mythic': 1200,
     'fire-stone': 60, 'water-stone': 60, 'thunder-stone': 60, 'leaf-stone': 60,
     'moon-stone': 60, 'sun-stone': 60, 'shiny-stone': 60, 'dusk-stone': 60,
     'dawn-stone': 60, 'ice-stone': 60, 'hard-stone': 60, 'oval-stone': 60

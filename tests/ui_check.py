@@ -90,14 +90,16 @@ def run_patch10(page, browser, cleanup_battle, errors, results, check):
     # ---- 10-2. 강화 재료 5배 ----
     enh10 = page.evaluate("""() => ({
         c0: GameContent.ENHANCE.cost(0), c9: GameContent.ENHANCE.cost(9),
-        total: GameContent.ENHANCE.total() })""")
+        total: GameContent.ENHANCE.total(10), totalMax: GameContent.ENHANCE.total() })""")
     # 12차 패치에서 0→10 총액이 코인 500,000 · 사탕 500 · 별의모래 10,000 으로 바뀌었다
-    check(enh10["c0"] == {"coins": 5000, "candy": 8, "stardust": 250},
+    check(enh10["c0"]["coins"] == 5000 and enh10["c0"]["candy"] == 8 and enh10["c0"]["stardust"] == 250 and enh10["c0"]["mons"] == 0,
           f"1단계 강화 비용 = 코인 5,000 · 사탕 8 · 별의모래 250 {enh10['c0']}")
-    check(enh10["c9"] == {"coins": 131000, "candy": 116, "stardust": 2230},
+    check(enh10["c9"]["coins"] == 131000 and enh10["c9"]["candy"] == 116 and enh10["c9"]["stardust"] == 2230 and enh10["c9"]["mons"] == 0,
           f"10단계 강화 비용 {enh10['c9']}")
-    check(enh10["total"] == {"coins": 500000, "candy": 500, "stardust": 10000},
+    check(enh10["total"]["coins"] == 500000 and enh10["total"]["candy"] == 500 and enh10["total"]["stardust"] == 10000,
           f"0→10 총 비용 {enh10['total']}")
+    check(enh10["totalMax"]["candy"] == 18000 and enh10["totalMax"]["stardust"] == 360000 and enh10["totalMax"]["mons"] == 130,
+          f"0→35 총 비용(18차) {enh10['totalMax']}")
     # 확인창에도 코드가 없다
     page.evaluate("() => { const b = document.querySelector('#bdEnhance'); if (b && !b.disabled) b.click(); }")
     page.wait_for_timeout(500)
@@ -166,6 +168,7 @@ def run_patch10(page, browser, cleanup_battle, errors, results, check):
         ball: GameData.sellPrice('poke-ball'), great: GameData.sellPrice('great-ball'),
         hyper: GameData.sellPrice('hyper-ball'), candy: GameData.sellPrice('rare-candy'),
         stone: GameData.sellPrice('fire-stone'), dust: GameData.sellPrice('stardust'),
+        eggSpecial: GameData.sellPrice('egg-special'), eggMythic: GameData.sellPrice('egg-mythic'),
         eggNormal: GameData.sellPrice('egg-normal'), eggRare: GameData.sellPrice('egg-rare'),
         buyGreat: GameData.shopPrice('great-ball'), buyCandy: GameData.shopPrice('rare-candy'),
         ballPrice: GameData.BALLS['hyper-ball'].price })""")
@@ -173,8 +176,10 @@ def run_patch10(page, browser, cleanup_battle, errors, results, check):
           f"볼 판매가 1/10 ({prices['ball']}/{prices['great']}/{prices['hyper']})")
     check(prices["candy"] == 90 and prices["stone"] == 60 and prices["dust"] == 1,
           f"사탕·진화의돌·별의모래 판매가 ({prices['candy']}/{prices['stone']}/{prices['dust']})")
-    check(prices["eggNormal"] == 60 and prices["eggRare"] == 180,
-          f"알 판매가는 8차 그대로 ({prices['eggNormal']}/{prices['eggRare']})")
+    check(prices["eggSpecial"] == 500 and prices["eggMythic"] == 1200,
+          f"알 판매가는 8차 그대로 ({prices['eggSpecial']}/{prices['eggMythic']})")
+    check(prices["eggNormal"] == 0 and prices["eggRare"] == 0,
+          f"일반·레어 알 판매가는 제거 ({prices['eggNormal']}/{prices['eggRare']})")
     check(prices["buyGreat"] == 350 and prices["buyCandy"] == 1500 and prices["ballPrice"] == 800,
           f"상점 구매가는 그대로 ({prices['buyGreat']}/{prices['buyCandy']}/{prices['ballPrice']})")
     bag_txt = page.evaluate("() => (document.getElementById('scr-bag') || {}).innerText || ''")
@@ -688,10 +693,10 @@ def run_patch11(page, browser, cleanup_battle, errors, results, check):
           f"2인 합동 격파 · 승리 카드 · 포획 버튼 (status={win['status']})")
     check(win["coopWins"] == 1, f"협동 승리 기록 {win['coopWins']}")
     check(win["coins"] == 1000, f"추가 코인 보상은 없음 (코인 {win['coins']})")
-    tssr_got = [k for k in win["gained"] if k in ("master-ball", "tssr-crown", "tssr-shiny-capsule")]
+    tssr_got = [k for k in win["gained"] if k in ("tssr-crown", "tssr-shiny-capsule")]
     egg_got = win["eggs"] > eggs_before
-    check(len(tssr_got) == 1 and not [k for k in win["gained"] if k not in ("master-ball", "tssr-crown", "tssr-shiny-capsule")],
-          f"10% 판정 통과 시 TSSR 1종만 지급 (가방 증가: {win['gained']})")
+    check((len(tssr_got) == 1 or egg_got) and not [k for k in win["gained"] if k not in ("tssr-crown", "tssr-shiny-capsule")],
+          f"10% 판정 통과 시 TSSR 1종만 지급 (가방 증가: {win['gained']} · 알 {egg_got})")
     check(egg_got or len(tssr_got) == 1, "TSSR 신화의 알이면 알 보관함으로 지급")
     check(any("TSSR" in c for c in win["chips"]) and any("경험치" in c for c in win["chips"]),
           f"보상 칩 = 경험치 + TSSR ({win['chips']})")
@@ -1966,7 +1971,7 @@ def run_patch16(page, browser, cleanup_battle, errors, results, check):
     check("?v=" in real["url"] and not real["url"].endswith("?v=1.0.22"), f"실제로 새 주소로 다시 열린다 {real['url']!r}")
     check(real["name"] == "패치테스트" and real["coins"] == 123456, f"새로고침 뒤에도 세이브가 그대로다 ({real['name']} / {real['coins']}코인)")
     check(real["hud"], "다시 열린 앱이 정상으로 뜬다")
-    check("v=1.0.23" in real["version"], f"새 버전 파일을 불러온다 ({real['version']})")
+    check("v=1.0.24" in real["version"], f"새 버전 파일을 불러온다 ({real['version']})")
     page.screenshot(path=os.path.join(SHOTS, "p16-04-after-reload.png"))
 
     p16_errors = [e for e in errors if "favicon" not in e and "ServiceWorker" not in e
@@ -2170,11 +2175,14 @@ def run_patch17(page, browser, cleanup_battle, errors, results, check):
     page.wait_for_timeout(500)
     page.evaluate("""() => { Gacha.RARITY_RATE.TSSR = window.__rate0 || 0.0005; }""")
 
-    # ---- 17-6. 일반 알·레어 알 제거 (기존 세이브 알은 부화 가능) ----
+    # ---- 17-6. 일반 알·레어 알 제거 (18차: 등급 자체 제거 · 기존 알은 스페셜 알로 승격) ----
     eggs = page.evaluate("""async () => {
         const ids = Gacha.POOL_ITEMS.map(x => x.id);
         const s = State.s;
-        s.eggs = [State.addEgg('egg-normal'), State.addEgg('egg-rare')].filter(Boolean);
+        const save = JSON.parse(JSON.stringify(s));
+        save.eggs = [{ uid: 'e17a', kind: 'normal', at: 1 }, { uid: 'e17b', kind: 'rare', at: 2 }];
+        save.hatch = { slots: 1, list: [{ uid: 'h17a', kind: 'rare', start: Date.now(), dur: 1200000, boost: 0 }] };
+        State._applySave(save);
         State.save();
         if (window.Screens && Screens.gacha) Screens.gacha();
         else UI.Tabs.go('gacha');
@@ -2182,22 +2190,186 @@ def run_patch17(page, browser, cleanup_battle, errors, results, check):
         const rows = Array.from(document.querySelectorAll('#scr-gacha .egg-row')).map(e => e.innerText.replace(/\\s+/g, ' '));
         const put = document.querySelector('#scr-gacha [data-put]');
         return { pool: ids.filter(x => x === 'egg-normal' || x === 'egg-rare'),
-                 eggs: s.eggs.length, rows: rows,
-                 putBtn: put ? put.innerText : '',
-                 defs: !!Gacha.EGGS.normal && !!Gacha.EGGS.rare };
+                 eggs: State.eggList().map(e => e.kind), hatchKind: State.hatchery().list[0] && State.hatchery().list[0].kind,
+                 rows: rows, putBtn: put ? put.innerText : '',
+                 defs: !!Gacha.EGGS.normal || !!Gacha.EGGS.rare,
+                 addNormal: State.addEgg('egg-normal') };
     }""")
     check(not eggs["pool"], f"가챠 풀에 일반·레어 알 없음 {eggs['pool']}")
-    check(eggs["eggs"] == 2, f"예전 세이브의 알 2개는 보관됨 {eggs['eggs']}")
-    check(any("일반 알" in r for r in eggs["rows"]) and any("레어 알" in r for r in eggs["rows"]),
-          f"알 보관함에 기존 알이 보인다 {eggs['rows']}")
-    check("부화장치" in (eggs["putBtn"] or ""), f"기존 알은 부화장치에 넣을 수 있다 {eggs['putBtn']!r}")
-    check(eggs["defs"], "알 정의(부화 종족·시간)는 유지")
+    check(eggs["eggs"] == ["special", "special"], f"예전 세이브의 일반·레어 알 2개가 스페셜 알로 승격 {eggs['eggs']}")
+    check(eggs["hatchKind"] == "special", f"부화장치의 레어 알도 스페셜로 승격 {eggs['hatchKind']}")
+    check(any("스페셜 알" in r for r in eggs["rows"]), f"알 보관함에 승격된 알이 보인다 {eggs['rows']}")
+    check(bool(eggs["putBtn"]), f"승격된 알에 부화장치 버튼이 보인다 {eggs['putBtn']!r}")
+    check(not eggs["defs"] and eggs["addNormal"] is None, "일반·레어 알 정의/획득 경로 제거")
     page.screenshot(path=os.path.join(SHOTS, "p17-08-legacy-eggs.png"))
 
     p17_errors = [e for e in errors if "favicon" not in e and "ServiceWorker" not in e
                   and "Failed to load resource" not in e]
     check(len(p17_errors) == 0, f"앱 콘솔 오류 {len(p17_errors)}건 (17차 패치 구간)")
     for e in p17_errors[:6]:
+        print("    !", e)
+    return 0
+
+
+def run_patch18(page, browser, cleanup_battle, errors, results, check):
+    """18차 패치 UI 검증 — 포획 Lv.100 · 알/마스터볼 정리 · 자동 100연차 결과창 · ★35 · SW."""
+    cleanup_battle()
+    page.evaluate("""() => {
+        const s = State.s;
+        s.flags.started = true;
+        s.trainer.coins = 3000000;
+        s.trainer.level = 40;
+        s.partner = State.creature(25, { level: 80, iv: [31,31,31,31,31,31], shiny: false });
+        s.partner.needs = { full: 100, mood: 100, clean: 100, hp: 100, love: 80 };
+        s.partner.isNew = false; s.partner.asleep = false; s.partner.enhance = 10;
+        s.box = [];
+        for (let i = 0; i < 5; i++) s.box.push(State.creature(25, { level: 5 + i * 10, shiny: false }));
+        s.box.push(State.creature(25, { level: 1, shiny: false, fav: true }));
+        s.box.push(State.creature(25, { level: 1, shiny: true }));
+        s.box.push(State.creature(6, { level: 20, shiny: false }));
+        s.bag = { 'poke-candy': 3000, 'stardust': 40000, 'rare-candy': 5, 'exp-candy-l': 5 };
+        s.eggs = []; s.hatch = { slots: 1, list: [] };
+        State.save();
+        UI.closeModal();
+        document.getElementById('boot').classList.add('gone');
+        document.getElementById('hud').classList.remove('hidden');
+        document.getElementById('tabs').classList.remove('hidden');
+        document.getElementById('scr-onboard').classList.remove('active');
+        UI.go ? UI.go('box') : UI.Tabs.go('box');
+    }""")
+    page.wait_for_timeout(900)
+
+    # ---- 18-1. 포획 Lv.100 상한 (모든 콘텐츠) ----
+    cap = page.evaluate("""() => {
+        const out = { cap: State.CAPTURE_LV_CAP };
+        ['wild','raid','colosseum','challenge','coop'].forEach((o) => { out[o] = State.creature(150, { level: 240, origin: o }).lv; });
+        out.egg = State.creature(150, { level: 75, origin: 'egg' }).lv;
+        out.raidBoss = State.raidBossLevel(5, 200);
+        return out;
+    }""")
+    check(cap.get("cap") == 100, f"포획 상한 100 {cap.get('cap')}")
+    for o in ("wild", "raid", "colosseum", "challenge", "coop"):
+        check(cap.get(o) == 100, f"{o} 포획 Lv.100 상한 {cap.get(o)}")
+    check(cap.get("egg") == 75, f"알 부화는 상한과 무관 {cap.get('egg')}")
+    check(cap.get("raidBoss") == 240, f"레이드 보스 Lv.240 은 그대로 {cap.get('raidBoss')}")
+    page.screenshot(path=os.path.join(SHOTS, "p18-01-capture-cap.png"))
+
+    # ---- 18-2. ★강화 35 · 같은 포켓몬 재료 UI ----
+    page.evaluate("() => document.querySelector('[data-box=\"' + State.s.partner.uid + '\"]').click()")
+    page.wait_for_timeout(800)
+    enh = page.evaluate("""() => {
+        const root = document.getElementById('modalLayer');
+        const txt = root ? root.innerText.replace(/\s+/g, ' ') : '';
+        const costEl = root.querySelector('#enhCost');
+        return { txt: txt, cost: costEl ? costEl.innerText.replace(/\s+/g, ' ') : '',
+                 maxText: txt.includes('/ 35 단계') || txt.includes('최대 +140%'),
+                 pips: root.querySelectorAll('.enh-pips i').length,
+                 hasSpecies: txt.includes('같은 종') || txt.includes('보유 중복') };
+    }""")
+    check(enh["maxText"], f"강화 최대 35 표시 {enh['txt'][:90]!r}")
+    check(enh["pips"] == 35, f"강화 핍 35개 {enh['pips']}")
+    check(enh["hasSpecies"], f"같은 종 재료·보유 중복 표시 {enh['cost']!r}")
+    check("코인" in enh["cost"] or "0" in enh["cost"], f"강화 비용 줄 {enh['cost']!r}")
+    page.screenshot(path=os.path.join(SHOTS, "p18-02-enhance35.png"))
+    enhRun = page.evaluate("""() => {
+        const main = State.s.partner;
+        const before = { box: State.s.box.length, lv: main.enhance, coins: State.s.trainer.coins };
+        const r = State.enhanceMany(main, 1);
+        return { ok: r.ok, before: before, after: { box: State.s.box.length, lv: main.enhance, coins: State.s.trainer.coins },
+                 used: r.cost && r.cost.mons };
+    }""")
+    check(enhRun["ok"] and enhRun["after"]["lv"] == 11, f"10→11 강화 실행 {enhRun['before']['lv']}→{enhRun['after']['lv']}")
+    check(enhRun["after"]["box"] == enhRun["before"]["box"] - 1, f"같은 종 1마리 소모 {enhRun['before']['box']}→{enhRun['after']['box']}")
+    check(enhRun["after"]["coins"] == enhRun["before"]["coins"], "10→15 구간 코인 0")
+    page.evaluate("() => UI.closeModal()")
+    page.wait_for_timeout(300)
+
+    # ---- 18-3. 알·마스터볼 정리 ----
+    page.evaluate("() => UI.Tabs.go('gacha')")
+    page.wait_for_timeout(900)
+    g18 = page.evaluate("""() => {
+        const poolIds = Gacha.POOL_ITEMS.map(x => x.id);
+        const tssr = Gacha.POOL_ITEMS.filter(x => x.rarity === 'TSSR').map(x => x.id).sort();
+        const txt = document.getElementById('scr-gacha').innerText;
+        return { pool: poolIds.filter(x => /egg-normal|egg-rare|master-ball/.test(x)),
+                 tssr: tssr, kinds: Gacha.EGG_KINDS.slice(),
+                 textHasMaster: txt.includes('마스터볼'),
+                 addNormal: !!State.addEgg('egg-normal'), addRare: !!State.addEgg('egg-rare') };
+    }""")
+    check(not g18["pool"], f"가챠 풀에 일반·레어 알/마스터볼 없음 {g18['pool']}")
+    check(g18["tssr"] == ["egg-mythic", "tssr-crown", "tssr-shiny-capsule"], f"TSSR 3종 {g18['tssr']}")
+    check(g18["kinds"] == ["special", "mythic"], f"알 등급 2종 {g18['kinds']}")
+    check(not g18["textHasMaster"], "가챠 화면에 마스터볼 표기 없음")
+    check(not g18["addNormal"] and not g18["addRare"], "일반·레어 알 획득 불가")
+    page.screenshot(path=os.path.join(SHOTS, "p18-03-gacha-pool.png"))
+
+    # ---- 18-4. 자동 100연차 결과창 = 일반 100연차 결과창 ----
+    page.evaluate("""() => {
+        window.__rate0 = Gacha.RARITY_RATE.TSSR;
+        Gacha.RARITY_RATE.TSSR = 1;
+        State.s.trainer.coins = 3000000;
+        window.__coins0 = State.s.trainer.coins;
+        State.save();
+        UI.Tabs.go('gacha');
+    }""")
+    page.wait_for_timeout(700)
+    page.locator('[data-pull="tssr"]').click()
+    page.wait_for_timeout(600)
+    page.locator("#cfYes").click()
+    page.wait_for_timeout(1700)
+    done18 = page.evaluate("""() => {
+        const el = document.querySelector('.tc-done');
+        const grid = el && el.querySelector('.gx-grid.hundred');
+        const cards = el ? el.querySelectorAll('.gx-card').length : 0;
+        return { cls: el ? el.className : '', sum: !!el && !!el.querySelector('.g100-sum'),
+                 grid: !!grid, cards: cards, txt: el ? el.innerText.replace(/\s+/g, ' ') : '',
+                 spent: window.__coins0 - State.s.trainer.coins };
+    }""")
+    check("gx-sheet-100" in done18["cls"], f"결과창이 일반 100연차 시트 클래스 {done18['cls']!r}")
+    check(done18["sum"] and done18["grid"] and done18["cards"] > 0, f"요약 타일·카드 그리드 {done18['cards']}장")
+    check("소모" in done18["txt"] and "9,600" in done18["txt"], f"총 횟수·소모 재화 요약 {done18['txt'][:110]!r}")
+    check(done18["spent"] == 9600, f"100연차 1회 소모 {done18['spent']}")
+    page.screenshot(path=os.path.join(SHOTS, "p18-04-tssr-results.png"))
+    page.locator("#tcOk").click()
+    page.wait_for_timeout(500)
+    page.evaluate("() => { Gacha.RARITY_RATE.TSSR = window.__rate0 || 0.0005; }")
+
+    # ---- 18-5. 5배 경험치 · 만렙 차단 · 1회 복원 ----
+    exp18 = page.evaluate("""() => {
+        const e100 = Math.floor(10 * Math.pow(100, 1.6)) + 2000;
+        const mon = State.creature(25, { level: 200, shiny: false });
+        mon.exp = 12345;
+        const r = State.addExp(mon, 5000);
+        const old = JSON.parse(JSON.stringify(State.s));
+        old.partner = State.creature(25, { level: 150, shiny: false });
+        old.box = [State.creature(6, { level: 200, shiny: false })];
+        old.eggs = [{ uid: 'u1', kind: 'normal', at: 1 }];
+        delete old._v1024_resetLv100;
+        State._applySave(old);
+        const mig = { partner: State.s.partner.lv, box: State.s.box[0].lv, egg: State.s.eggs[0] && State.s.eggs[0].kind };
+        State.save();
+        return { e100: e100, e101: State.expNext(101), capLv: mon.lv, capExp: mon.exp, capped: !!r.capped, mig: mig };
+    }""")
+    check(exp18["e101"] == int(exp18["e100"] * 5 * 1.0025), f"Lv.101 = Lv.100의 5배 {exp18['e101']} / {exp18['e100']}")
+    check(exp18["capLv"] == 200 and exp18["capExp"] == 0 and exp18["capped"], f"만렙 경험치 차단 {exp18['capExp']}")
+    check(exp18["mig"] == {"partner": 100, "box": 100, "egg": "special"}, f"1회 Lv.100 복원·알 승격 {exp18['mig']}")
+
+    # ---- 18-6. 서비스 워커 Network-First · 버전 ----
+    page.evaluate("() => UI.Tabs.go('home')")
+    page.wait_for_timeout(500)
+    sw18 = page.evaluate("""async () => {
+        const txt = await (await fetch('sw.js?probe=' + Date.now(), { cache: 'no-store' })).text();
+        return { net: /NET_FIRST_RE/.test(txt), noStore: /cache: 'no-store'/.test(txt),
+                 version: (txt.match(/VERSION = '([^']+)'/) || [])[1] };
+    }""")
+    check(sw18["net"] and sw18["noStore"], f"sw.js Network-First {sw18}")
+    check(sw18["version"] == "v1.0.24", f"sw.js 버전 {sw18['version']}")
+    page.screenshot(path=os.path.join(SHOTS, "p18-05-home.png"))
+
+    p18_errors = [e for e in errors if "favicon" not in e and "ServiceWorker" not in e
+                  and "Failed to load resource" not in e]
+    check(len(p18_errors) == 0, f"앱 콘솔 오류 {len(p18_errors)}건 (18차 패치 구간)")
+    for e in p18_errors[:6]:
         print("    !", e)
     return 0
 
@@ -2312,6 +2484,18 @@ def main():
         PWA_ONLY = UI_STAGE == "pwa"
 
         # ---- 17차 패치 단계: Lv.200·난이도·연습상대 제거·TSSR 자동 100연차·알 정리 ----
+        if UI_STAGE == "patch18":
+            run_patch18(page, browser, cleanup_battle, errors, results, check)
+            browser.close()
+            httpd.shutdown()
+            ok18 = all(r[0] for r in results)
+            print("\n결과:", f"{sum(1 for r in results if r[0])}/{len(results)} 통과", "✅" if ok18 else "❌")
+            print("스크린샷:", SHOTS)
+            for r in results:
+                if not r[0]:
+                    print("  FAIL", r[1])
+            return 0 if ok18 else 1
+
         if UI_STAGE == "patch17":
             run_patch17(page, browser, cleanup_battle, errors, results, check)
             browser.close()
@@ -3665,7 +3849,7 @@ def main():
 
             # ---- 알 보관함 → 부화장치 ----
             page.evaluate("""() => {
-                State.s.eggs = []; State.addEgg('egg-normal'); State.addEgg('egg-rare', 2);
+                State.s.eggs = []; State.addEgg('egg-special'); State.addEgg('egg-mythic', 2);
                 State.hatch = { slots: 1, list: [] }; State.save();
             }""")
             page.locator('.tab[data-tab="home"]').click()
@@ -3673,9 +3857,9 @@ def main():
             page.locator('.tab[data-tab="gacha"]').click()
             page.wait_for_timeout(700)
             check(page.locator(".egg-row").count() == 2, f"알 보관함 2종 ({page.locator('.egg-row').count()})")
-            egg_counts = page.evaluate("() => ({ n: State.eggCount('normal'), r: State.eggCount('rare') })")
-            check(egg_counts["n"] == 1 and egg_counts["r"] == 2, f"알 개수 표시 {egg_counts}")
-            page.locator('[data-put="normal"]').click()
+            egg_counts = page.evaluate("() => ({ s: State.eggCount('special'), m: State.eggCount('mythic') })")
+            check(egg_counts["s"] == 1 and egg_counts["m"] == 2, f"알 개수 표시 {egg_counts}")
+            page.locator('[data-put="special"]').click()
             page.wait_for_timeout(700)
             check(page.evaluate("() => State.hatchery().list.length") == 1, "알을 부화장치에 넣음")
             check(page.locator(".hatch-slot .hs-egg").count() == 1, "부화장치에 알 표시")
@@ -3957,7 +4141,7 @@ def main():
                     return { ver: m ? m[1] : null, art: keys.filter(k => k.indexOf('ptm-art-') === 0),
                              hasGacha: sw.indexOf("js/gacha.js") >= 0 };
                 }""")
-                check(swinfo["ver"] == "v1.0.13", f"sw.js VERSION v1.0.13 ({swinfo['ver']})")
+                check(swinfo["ver"] == "v1.0.24", f"sw.js VERSION v1.0.24 ({swinfo['ver']})")
                 check(any(k.startswith("ptm-art-") for k in swinfo["art"]), f"아트 캐시 {swinfo['art']}")
                 check(swinfo["hasGacha"], "서비스 워커 선캐시에 gacha.js")
                 browser.close()
@@ -3988,7 +4172,7 @@ def main():
                 State.addAcc('crown'); State.addAcc('crown'); State.addAcc('crown');
                 State.addAcc('ribbon');
                 s.eggs = []; s.hatch = { slots: 1, list: [] };
-                for (let i = 0; i < 8; i++) State.addEgg('egg-normal');
+                for (let i = 0; i < 8; i++) State.addEgg('egg-special');
                 if (!s.ui) s.ui = {};
                 s.ui.boxView = 'big';
                 State.save();
@@ -3998,12 +4182,12 @@ def main():
 
             # ---- 캐시 방지 (index.html ?v= / sw.js VERSION) ----
             html_txt = page.evaluate("fetch('index.html?cb=' + Date.now(), {cache:'no-store'}).then(r => r.text())")
-            n_v = html_txt.count("?v=1.0.13")
-            check(n_v >= 12, f"index.html 링크·스크립트 ?v=1.0.13 ({n_v}개)")
-            check("css/style.css?v=1.0.13" in html_txt and "js/state.js?v=1.0.13" in html_txt and "js/screens.js?v=1.0.13" in html_txt,
+            n_v = html_txt.count("?v=1.0.24")
+            check(n_v >= 12, f"index.html 링크·스크립트 ?v=1.0.24 ({n_v}개)")
+            check("css/style.css?v=1.0.24" in html_txt and "js/state.js?v=1.0.24" in html_txt and "js/screens.js?v=1.0.24" in html_txt,
                   "CSS·JS 버전 쿼리스트링")
             sw_src = page.evaluate("fetch('sw.js?cb=' + Date.now(), {cache:'no-store'}).then(r => r.text())")
-            check("const VERSION = 'v1.0.13'" in sw_src, "sw.js VERSION v1.0.13")
+            check("const VERSION = 'v1.0.24'" in sw_src, "sw.js VERSION v1.0.24")
             check("no-store" in open(os.path.join(ROOT, "실행하기.command"), encoding="utf-8").read(),
                   "실행하기.command 가 Cache-Control no-store 를 내려준다")
 
@@ -4241,7 +4425,7 @@ def main():
             page.wait_for_timeout(600)
 
             # ---- 알 보관 (7차 패치 — 무제한) ----
-            page.evaluate("() => { State.s.eggs = []; for (let i = 0; i < 12; i++) State.addEgg('egg-normal'); State.save(); }")
+            page.evaluate("() => { State.s.eggs = []; for (let i = 0; i < 12; i++) State.addEgg('egg-special'); State.save(); }")
             page.locator('.tab[data-tab="home"]').click()
             page.wait_for_timeout(250)
             page.locator('.tab[data-tab="gacha"]').click()
@@ -4558,7 +4742,7 @@ def main():
         page.locator(f'#boxGrid .box-card[data-box="{enh_uid}"]').click()
         page.wait_for_timeout(700)
         check(page.locator("#bdEnhance").count() == 1, "박스 상세에 ★강화 버튼")
-        check(page.locator(".enh-pips i").count() == 10, "강화 10단계 표시")
+        check(page.locator(".enh-pips i").count() == 35, "강화 35단계 표시")
         st_before = page.evaluate("""(uid) => {
             const c = State.allCreatures().find(x => x.uid === uid);
             return { pow: State.combatPower(c), atk: State.statsOf(Data.mon(c.id), c.lv, c.iv, c.enhance || 0).atk };
@@ -4688,7 +4872,7 @@ def main():
         }""")
         sheet_att = page.locator("#modalLayer .sheet").inner_text()
         check(att_info["name"] in sheet_att, f"{att_info['month']}월 전설 '{att_info['name']}' 표시")
-        check("마스터볼" in sheet_att, "28일 완주 보상에 마스터볼")
+        check("대단한 특훈 왕관" in sheet_att, "28일 완주 보상에 대단한 특훈 왕관")
         page.screenshot(path=os.path.join(SHOTS, "58-attendance.png"))
         n0 = page.evaluate("() => State.s.attend.n")
         mball0 = page.evaluate("() => State.itemCount('master-ball')")
@@ -5183,7 +5367,7 @@ def main():
             check(legend.count() == 1, "10성 챌린지 카드")
             lg_txt = legend.inner_text()
             check("10성" in lg_txt and "★★★★★★★★★★" in lg_txt, "10성 별 표시")
-            check("Lv.115" in lg_txt or "Lv.110" in lg_txt or "Lv.120" in lg_txt, f"10성 최고 난이도 Lv.110+ 보스")
+            check("Lv.232" in lg_txt or "Lv.225" in lg_txt or "Lv.250" in lg_txt, f"10성 최고 난이도 Lv.232+ 보스")
             check("6마리" in lg_txt, "10성 6마리 편성")
             page.locator('[data-ch="legend"]').scroll_into_view_if_needed()
             page.wait_for_timeout(350)
@@ -5473,7 +5657,7 @@ def main():
             page.locator("#gxRates").click()
             page.wait_for_timeout(600)
             rates = page.locator("#modalLayer .sheet").inner_text()
-            check("TSSR" in rates and "마스터볼" in rates and "신화의 알" in rates, "확률표에 TSSR·마스터볼·신화의 알")
+            check("TSSR" in rates and "대단한 특훈 왕관" in rates and "신화의 알" in rates and "마스터볼" not in rates, "확률표에 TSSR·특훈 왕관·신화의 알 (마스터볼 제외)")
             check("천장으로는 절대 나오지" in rates, "확률표에 천장 제외 문구")
             page.screenshot(path=os.path.join(SHOTS, "138-gacha-tssr.png"))
             page.locator("#gxRateClose").click()
@@ -5555,12 +5739,10 @@ def main():
             page.evaluate("""() => {
                 State.s.hatch = { slots: 3, list: [] };
                 State.s.eggs = [];
-                State.addEgg('egg-normal');
-                State.addEgg('egg-rare');
-                State.addEgg('egg-special');
+                State.addEgg('egg-special', 3);
                 State.addEgg('egg-mythic');
                 State.hatchery().list = [];
-                ['normal', 'rare'].forEach(k => {
+                ['special', 'special'].forEach(k => {
                     const e = State.eggList().find(x => x.kind === k);
                     State.putEgg(e.uid);
                 });
@@ -6053,8 +6235,8 @@ def main():
             page.wait_for_timeout(500)
             page.locator("#cfYes").click()
             page.wait_for_timeout(900)
-            max_after = page.evaluate("() => { const c = State.allCreatures().find(x => x.enhance === 10); return c ? 10 : 0; }")
-            check("5단계" in max_label and max_after == 10, f"최대 버튼으로 ★+10 완성 ({max_label.strip()})")
+            max_after = page.evaluate("() => { const c = State.allCreatures().find(x => x.enhance > 5); return c ? c.enhance : 0; }")
+            check("단계 강화" in max_label and max_after > 5, f"최대 버튼이 재료만큼 강화 ({max_label.strip()} · ★{max_after})")
             page.evaluate("() => UI.closeModal()")
             page.wait_for_timeout(300)
 
@@ -6108,17 +6290,17 @@ def main():
                 badgeText: (document.querySelector('.col-tssr') || {}).textContent || ''
             })""")
             check(0.015 <= tssr["rate"] <= 0.02, f"콜로세움 TSSR 드롭 확률 1.5~2% ({tssr['rate']})")
-            # 9차 패치 — TSSR 드롭은 4종만
-            need_tssr = {"egg-mythic", "master-ball", "tssr-crown", "tssr-shiny-capsule"}
-            check(need_tssr == set(tssr["items"]), f"TSSR 드롭 풀 4종 ({tssr['items']})")
-            check(tssr["forced"] in ("master-ball", "egg-mythic") and tssr["none"] is None,
+            # 18차 패치 — TSSR 드롭은 3종만 (마스터볼 제외)
+            need_tssr = {"egg-mythic", "tssr-crown", "tssr-shiny-capsule"}
+            check(need_tssr == set(tssr["items"]), f"TSSR 드롭 풀 3종 ({tssr['items']})")
+            check(tssr["forced"] in ("egg-mythic", "tssr-crown", "tssr-shiny-capsule") and tssr["none"] is None,
                   f"확률 안에서만 TSSR 1종 ({tssr['forced']} / 밖 {tssr['none']})")
             check(tssr["badge"] and "TSSR" in tssr["badgeText"], f"콜로세움 카드에 TSSR 안내 ({tssr['badgeText'].strip()})")
             page.locator("#colInfo").click()
             page.wait_for_timeout(700)
             col_rule = page.locator("#modalLayer .sheet").inner_text()
-            check("TSSR" in col_rule and "마스터볼" in col_rule and "신화의 알" in col_rule and "1.8%" in col_rule,
-                  "콜로세움 규칙에 희박한 TSSR 드롭 안내")
+            check("TSSR" in col_rule and "대단한 특훈 왕관" in col_rule and "신화의 알" in col_rule and "1.8%" in col_rule and "마스터볼" not in col_rule,
+                  "콜로세움 규칙에 희박한 TSSR 드롭 안내 (마스터볼 제외)")
             page.screenshot(path=os.path.join(SHOTS, "158-colosseum-tssr.png"))
             page.locator("#colRuleClose").click()
             page.wait_for_timeout(400)
@@ -6511,8 +6693,8 @@ def main():
             page.evaluate("""() => {
                 const s = State.s;
                 s.eggs = [];
-                for (let i = 0; i < 24; i++) State.addEgg('egg-normal');
-                State.addEgg('egg-rare', 2);
+                for (let i = 0; i < 24; i++) State.addEgg('egg-special');
+                State.addEgg('egg-mythic', 2);
                 State.s.hatch = { slots: 2, list: [] };
                 State.save(); UI.syncHud();
             }""")
@@ -6526,25 +6708,25 @@ def main():
             check(egg_state["total"] >= 26, f"알 26개 보관 (무제한) ({egg_state['total']})")
             check("보유 알" in egg_state["text"] and "가득" not in egg_state["text"],
                   "알 화면에 무제한 문구 (가득 참 안내 없음)")
-            check(page.locator('[data-eggsel="normal"]').count() == 1, "알 보관함 행에 판매 버튼")
+            check(page.locator('[data-eggsel="special"]').count() == 1, "알 보관함 행에 판매 버튼")
             page.screenshot(path=os.path.join(SHOTS, "164-egg-unlimited.png"))
             # 알 판매 (알 화면)
             coins0 = page.evaluate("() => State.s.trainer.coins")
-            page.locator('[data-eggsel="normal"]').click()
+            page.locator('[data-eggsel="special"]').click()
             page.wait_for_timeout(600)
             check(page.locator("#modalLayer #qtyInput").count() == 1, "알 판매 수량 시트")
             page.locator("#modalLayer [data-q='max']").click()
             page.wait_for_timeout(200)
-            sell_n = page.evaluate("() => State.eggCount('normal')")
+            sell_n = page.evaluate("() => State.eggCount('special')")
             page.locator("#sellEggGo").click()
             page.wait_for_timeout(800)
             after_egg = page.evaluate("""() => ({
-                normal: State.eggCount('normal'), rare: State.eggCount('rare'),
+                special: State.eggCount('special'), mythic: State.eggCount('mythic'),
                 coins: State.s.trainer.coins
             })""")
-            check(after_egg["normal"] == 0, f"일반 알 모두 판매 ({sell_n}개)")
-            check(after_egg["rare"] == 2, "다른 등급 알은 그대로")
-            check(after_egg["coins"] >= coins0 + sell_n * 60, f"알 판매 코인 지급 (1/5 적용 · 개당 60) ({coins0}→{after_egg['coins']})")
+            check(after_egg["special"] == 0, f"스페셜 알 모두 판매 ({sell_n}개)")
+            check(after_egg["mythic"] == 2, "다른 등급 알은 그대로")
+            check(after_egg["coins"] >= coins0 + sell_n * 500, f"알 판매 코인 지급 (1/5 적용 · 개당 500) ({coins0}→{after_egg['coins']})")
             # 가방 판매 목록에도 알 표시
             page.locator("#btnBag").click()
             page.wait_for_timeout(800)
@@ -7426,6 +7608,7 @@ def main():
                         return True
                     page.evaluate("""() => {
                         const b = BattleView.b; if (!b) return;
+                        if (b.shield) b.shield.on = false;
                         b.enemy.team.forEach(m => { if (!m.fainted) m.hp = 1; });
                         const p = b.player.team[b.player.idx];
                         if (p) { p.hp = p.maxHp; p.fainted = false; }
@@ -7604,8 +7787,8 @@ def main():
             page.evaluate("""() => {
                 const s = State.s;
                 s.eggs = [];
-                State.addEgg('egg-normal'); State.addEgg('egg-rare');
-                State.addEgg('egg-rare'); State.addEgg('egg-special');
+                State.addEgg('egg-special'); State.addEgg('egg-special');
+                State.addEgg('egg-mythic');
                 s.trainer.coins = 5000;
                 State.save(); UI.closeModal(); UI.Tabs.go('gacha');
             }""")
@@ -7613,23 +7796,23 @@ def main():
             price = page.evaluate("""() => ({
                 normal: GameData.sellPrice('egg-normal'), rare: GameData.sellPrice('egg-rare'),
                 special: GameData.sellPrice('egg-special'), mythic: GameData.sellPrice('egg-mythic'),
-                state: State.eggSellPrice('rare')
+                state: State.eggSellPrice('special')
             })""")
-            check(price["normal"] == 60 and price["rare"] == 180 and price["special"] == 500 and price["mythic"] == 1200,
-                  f"알 판매가 1/5 ({price})")
-            check(price["state"] == 180, f"알 판매가 API 도 1/5 ({price['state']})")
-            egg_btn = page.locator('#scr-gacha [data-eggsel="rare"]').first
+            check(price["normal"] == 0 and price["rare"] == 0 and price["special"] == 500 and price["mythic"] == 1200,
+                  f"알 판매가 1/5 · 일반/레어 제거 ({price})")
+            check(price["state"] == 500, f"알 판매가 API 도 1/5 ({price['state']})")
+            egg_btn = page.locator('#scr-gacha [data-eggsel="special"]').first
             if egg_btn.count():
-                check("180" in egg_btn.inner_text(), f"판매 버튼 금액 표시 ({egg_btn.inner_text().strip()})")
+                check("500" in egg_btn.inner_text(), f"판매 버튼 금액 표시 ({egg_btn.inner_text().strip()})")
                 egg_btn.click()
                 page.wait_for_timeout(600)
                 c0 = page.evaluate("() => State.s.trainer.coins")
                 sheet_txt = page.locator("#modalLayer .sheet").inner_text()
-                check("180" in sheet_txt, "판매 시트에 개당 180코인")
+                check("500" in sheet_txt, "판매 시트에 개당 500코인")
                 page.locator("#sellEggGo").click()
                 page.wait_for_timeout(800)
                 c1 = page.evaluate("() => State.s.trainer.coins")
-                check(c1 - c0 == 180, f"레어 알 1개 판매 = 180코인 ({c0} → {c1})")
+                check(c1 - c0 == 500, f"스페셜 알 1개 판매 = 500코인 ({c0} → {c1})")
                 page.screenshot(path=os.path.join(SHOTS, "209-egg-price.png"))
             else:
                 check(False, "알 판매 버튼")
@@ -8079,6 +8262,7 @@ def main():
                         return True
                     page.evaluate("""() => {
                         const b = BattleView.b; if (!b) return;
+                        if (b.shield) b.shield.on = false;
                         b.enemy.team.forEach(m => { if (!m.fainted) m.hp = 1; });
                         const p = b.player.team[b.player.idx];
                         if (p) { p.hp = p.maxHp; p.fainted = false; }
@@ -8213,15 +8397,15 @@ def main():
                 return { pool: pool, drop: drop, shown: shown, hadAccessory: hadAccessory,
                          totalPct: (rm.TSSR || []).reduce((a, b) => a + b.pct, 0) };
             }""")
-            expect_tssr = ["egg-mythic", "master-ball", "tssr-crown", "tssr-shiny-capsule"]
-            check(tssr_state["pool"] == expect_tssr, f"가챠 TSSR 풀 4종만 ({tssr_state['pool']})")
-            check(tssr_state["drop"] == expect_tssr, f"콜로세움 TSSR 드롭 4종만 ({tssr_state['drop']})")
+            expect_tssr = ["egg-mythic", "tssr-crown", "tssr-shiny-capsule"]
+            check(tssr_state["pool"] == expect_tssr, f"가챠 TSSR 풀 3종만 ({tssr_state['pool']})")
+            check(tssr_state["drop"] == expect_tssr, f"콜로세움 TSSR 드롭 3종만 ({tssr_state['drop']})")
             check(tssr_state["hadAccessory"] == 0, "TSSR 액세서리는 추가하지 않음")
             if page.locator("#gxRates").count():
                 page.locator("#gxRates").click()
                 page.wait_for_timeout(800)
                 rate_txt = page.locator("#modalLayer").inner_text()
-                check("마스터볼" in rate_txt and "대단한 특훈 왕관" in rate_txt, "확률표에 마스터볼·대단한 특훈 왕관")
+                check("마스터볼" not in rate_txt and "대단한 특훈 왕관" in rate_txt, "확률표에 마스터볼 제외·대단한 특훈 왕관")
                 check("신화의 알" in rate_txt and "이로치 캡슐" in rate_txt, "확률표에 신화의 알·이로치 캡슐")
                 check("빛나는 부적" not in rate_txt and "초월 강화 코어" not in rate_txt,
                       "확률표에서 빛나는 부적·초월 강화 코어 제거")

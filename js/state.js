@@ -55,7 +55,7 @@
   }
 
   /* ---------- 능력치 ---------- */
-  /** enhance: ★강화 단계(0~10) — 단계당 +4%, 최대 +40% */
+  /** enhance: ★강화 단계(0~35) — 단계당 +4%, 최대 +140% */
   function statsOf(mon, lv, iv, enhance) {
     const b = mon.stats;
     const f = (i) => Math.floor((2 * b[i] + iv[i]) * lv / 100) + 5;
@@ -63,7 +63,7 @@
       hp: Math.floor((2 * b[0] + iv[0]) * lv / 100) + lv + 10,
       atk: f(1), def: f(2), spa: f(3), spd: f(4), spe: f(5)
     };
-    const n = Math.max(0, Math.min(10, enhance || 0));
+    const n = Math.max(0, Math.min(35, enhance || 0));
     if (n > 0) {
       const k = enhanceMul(n);
       for (const key in st) st[key] = Math.round(st[key] * k);
@@ -73,24 +73,29 @@
   function enhanceMul(n) {
     const g = global.GameContent;
     const step = g && g.ENHANCE ? g.ENHANCE.STEP : 0.04;
-    return 1 + step * Math.max(0, Math.min(10, n || 0));
+    const max = g && g.ENHANCE ? g.ENHANCE.MAX : 35;
+    return 1 + step * Math.max(0, Math.min(max, n || 0));
   }
 
   /* ------------------------------------------------------------------------
      17차 패치 — 최종 레벨 Lv.100 → Lv.200
        · Lv.1~100 : 기존 곡선 그대로 (10·lv^1.6 + 20·lv). 기존 세이브·요구 경험치가
          바뀌지 않아 지금 키우던 친구들의 레벨업 속도도 그대로다.
-       · Lv.101~200 : Lv.100 요구량(17,850)에서 시작해 레벨마다 0.25%씩만 늘어난다.
-         (Lv.199 ≈ 22,300) 지수로 터지지 않아 100→200 이 '벽'이 아니라
-         '조금 더 긴 길'이 된다. 200레벨 총합 ≈ 200만 — 배틀·돌봄·사탕으로 이어진다.
+       · Lv.101~200 : Lv.100 요구량(17,850)의 **5배**에서 시작해 레벨마다 0.25%씩 늘어난다.
+         (18차 패치) 100→200 구간은 '만렙 이후의 긴 길'이라 5배로 올렸고,
+         지수로 터지지 않아 Lv.199 ≈ 11만 — 배틀·돌봄·사탕으로 이어진다.
      ------------------------------------------------------------------------ */
   const MAX_LV = 200;
   const RARE_CANDY_LV_CAP = 100;   // 이상한사탕(즉시 Lv.+1)은 Lv.100 부터 사용 불가
+  /* 18차 패치 — 야생·레이드·챌린지·콜로세움·협동 등 '포획'으로 들어오는 개체는 Lv.100 을 넘지 않는다.
+     적·보스 자체의 레벨은 100을 넘을 수 있지만, 내 박스로 오는 개체의 레벨만 제한한다. */
+  const CAPTURE_LV_CAP = 100;
+  const CAPTURE_ORIGINS = ['wild', 'raid', 'colosseum', 'challenge', 'coop'];
   const EXP_100 = Math.floor(10 * Math.pow(100, 1.6)) + 20 * 100;   // 17,850
   function expNext(lv) {
     const n = Math.max(1, Math.min(MAX_LV, Math.floor(lv) || 1));
     if (n <= 100) return Math.floor(10 * Math.pow(n, 1.6)) + 20 * n;
-    return Math.floor(EXP_100 * (1 + 0.0025 * (n - 100)));
+    return Math.floor(EXP_100 * 5 * (1 + 0.0025 * (n - 100)));
   }
 
   /* ---------- 돌보기 보상 (컨디션 최상 · 시간 경과 경험치) ---------- */
@@ -140,7 +145,9 @@
     opts = opts || {};
     const mon = Data.mon(speciesId);
     if (!mon) throw new Error('unknown species ' + speciesId);
-    const lv = clamp(opts.level || 5, 1, MAX_LV);
+    let lv = clamp(opts.level || 5, 1, MAX_LV);
+    /* 18차 패치 — 포획 개체는 Lv.100 상한 (적·보스 레벨은 그대로 100을 넘을 수 있다) */
+    if (opts.captureLevelCap || CAPTURE_ORIGINS.indexOf(opts.origin) >= 0) lv = Math.min(CAPTURE_LV_CAP, lv);
     const iv = opts.iv || rollIV(opts.ivFloor || 0);
     const shinyRate = opts.shinyRate === undefined ? 1 / 64 : opts.shinyRate;
     const shiny = opts.shiny !== undefined ? opts.shiny : Math.random() < shinyRate;
@@ -156,7 +163,7 @@
       origin: opts.origin || 'wild',   // starter | wild | raid | evo | attend
       mega: false,                     // 오늘 메가 진화한 상태인지
       fav: !!opts.fav,                 // 박스 즐겨찾기 (일괄 놓아주기 보호)
-      enhance: 0,                      // ★강화 단계 0~10
+      enhance: 0,                      // ★강화 단계 0~35
       acc: opts.acc || '',             // 장착한 액세서리 id ('' = 없음)
       favTab: '',                      // 7차 패치 — 즐겨찾기 사용자 탭 id ('' = 기본/전체)
       metAt: opts.metAt || null
@@ -217,7 +224,17 @@
 
   /* ---------- 경험치 & 레벨업 ---------- */
   function addExp(c, amount) {
-    const res = { gained: Math.max(0, Math.round(amount)), levels: 0, next: expNext(c.lv) };
+    const res = { gained: Math.max(0, Math.round(amount)), levels: 0, next: expNext(c.lv), capped: false };
+    /* 18차 패치 — 만렙(MAX_LV)에서는 경험치를 더 쌓지 않는다.
+       (17차에서 만렙 대기 경험치가 한꺼번에 터지던 문제의 재발 방지) */
+    if (c.lv >= MAX_LV) {
+      c.lv = MAX_LV;
+      c.exp = 0;
+      res.capped = true;
+      res.gained = 0;
+      res.next = expNext(MAX_LV);
+      return res;
+    }
     c.exp += res.gained;
     let guard = 0;
     while (c.lv < MAX_LV && c.exp >= expNext(c.lv) && guard++ < 400) {
@@ -226,6 +243,7 @@
       res.levels++;
       for (const k of NEEDS) c.needs[k] = clamp(c.needs[k] + (k === 'hp' ? 8 : 4), 0, 100);
     }
+    if (c.lv >= MAX_LV) { c.lv = MAX_LV; c.exp = 0; }
     res.next = expNext(c.lv);
     return res;
   }
@@ -519,7 +537,7 @@
       dailyLimit: g.dailyLimit || 3,
       captureIvTotal: g.captureIvTotal || 135,
       tssrDrop: g.tssrDrop === undefined ? 0.10 : g.tssrDrop,
-      TSSR_ITEMS: (g.TSSR_ITEMS && g.TSSR_ITEMS.length) ? g.TSSR_ITEMS : ['master-ball', 'egg-mythic', 'tssr-crown', 'tssr-shiny-capsule'],
+      TSSR_ITEMS: (g.TSSR_ITEMS && g.TSSR_ITEMS.length) ? g.TSSR_ITEMS : ['egg-mythic', 'tssr-crown', 'tssr-shiny-capsule'],
       exp: g.exp || { 1: 420, 3: 980, 5: 2600 },
       duo: g.duo || { hpMul: { 1: 2.45, 3: 2.55, 5: 2.75 }, hpMulMin: 2.3, hpMulMax: 2.8, lvBonus: { 1: 4, 3: 8, 5: 16 }, hitFrac: { 1: 0.5, 3: 0.65, 5: 0.8 } }
     };
@@ -680,6 +698,7 @@
       this.normalizeFavTabs();
       this.normalizePatch3();
       this.normalizePatch6();
+      this.normalizePatch18();
       this.clearMegaIfStale();
       return this.s;
     },
@@ -848,7 +867,7 @@
 
     /* ---- 생명체 ---- */
     creature, statsOf, hpMax, battleHpMax, expNext, grade, rollIV,
-    MAX_LV, RARE_CANDY_LV_CAP,
+    MAX_LV, RARE_CANDY_LV_CAP, CAPTURE_LV_CAP, CAPTURE_ORIGINS,
     addExp, tickNeeds, evoCandidates, applyEvolution, evoItemFor, evoByItem, evoItemOf, evoPlan, evolveNow, evolveTo,
     reqFriendship, FRIEND_MAX,
     catchChance, shakeCount, ivAtLeast, raidTotalChance, colosseumCatchChance,
@@ -861,7 +880,7 @@
         if (c.fav === undefined) c.fav = false;
         if (c.enhance === undefined) c.enhance = 0;
         if (c.born === undefined) c.born = c.metAt || now();
-        if (c.enhance > 10) c.enhance = 10;
+        if (c.enhance > 35) c.enhance = 35;
         if (!Array.isArray(c.iv)) c.iv = [0, 0, 0, 0, 0, 0];
         if (!c.needs) c.needs = { full: 60, mood: 60, clean: 60, hp: 100, love: 10 };
         if (c.acc === undefined) c.acc = '';
@@ -909,11 +928,13 @@
       });
       s.accs = accs;
       if (!Array.isArray(s.eggs)) s.eggs = [];
-      s.eggs = s.eggs.filter(e => e && (global.Gacha ? !!global.Gacha.EGGS[e.kind] : true));
+      /* 18차 패치 — 일반·레어 알은 normalizePatch18 이 스페셜 알로 승격할 때까지 남겨 둔다 */
+      const eggOk3 = (e) => e && (e.kind === 'normal' || e.kind === 'rare' || (global.Gacha ? !!global.Gacha.EGGS[e.kind] : true));
+      s.eggs = s.eggs.filter(eggOk3);
       const h = s.hatch && typeof s.hatch === 'object' ? s.hatch : {};
       s.hatch = {
         slots: clamp(h.slots || 1, 1, 5),
-        list: Array.isArray(h.list) ? h.list.filter(e => e && (global.Gacha ? !!global.Gacha.EGGS[e.kind] : true)) : []
+        list: Array.isArray(h.list) ? h.list.filter(eggOk3) : []
       };
       s.hatch.list = s.hatch.list.slice(0, s.hatch.slots);
       s.hatch.list.forEach((e) => {
@@ -953,9 +974,11 @@
       if (s.stats.sold === undefined) s.stats.sold = 0;
       /* TSSR(신화의 알) 이 추가되면서 10칸 상한은 그대로 */
       if (!Array.isArray(s.eggs)) s.eggs = [];
-      s.eggs = s.eggs.filter(e => e && (global.Gacha ? !!global.Gacha.EGGS[e.kind] : true));
+      /* 18차 패치 — 일반·레어 알은 normalizePatch18 이 스페셜 알로 승격할 때까지 남겨 둔다 */
+      const eggOk = (e) => e && (e.kind === 'normal' || e.kind === 'rare' || (global.Gacha ? !!global.Gacha.EGGS[e.kind] : true));
+      s.eggs = s.eggs.filter(eggOk);
       const h = s.hatch && typeof s.hatch === 'object' ? s.hatch : {};
-      s.hatch = { slots: clamp(h.slots || 1, 1, 5), list: Array.isArray(h.list) ? h.list.filter(e => e && (global.Gacha ? !!global.Gacha.EGGS[e.kind] : true)) : [] };
+      s.hatch = { slots: clamp(h.slots || 1, 1, 5), list: Array.isArray(h.list) ? h.list.filter(eggOk) : [] };
       s.hatch.list = s.hatch.list.slice(0, s.hatch.slots);
     },
 
@@ -969,7 +992,42 @@
       this.save();
       return c;
     },
-    /* ---- 7차 패치 — 박스 '새 포켓몬 N' 배지 ---- */
+    /**
+     * 18차 패치 세이브 호환
+     *  ① Lv.100 초과 개체 1회 복원 — 17차(v1.0.23)에서 만렙 대기 경험치가 한꺼번에 터져
+     *     Lv.100을 넘어 200까지 오른 파트너·박스를 Lv.100 · exp 0 으로 되돌린다.
+     *     `_v1024_resetLv100` 플래그로 딱 한 번만 실행한다.
+     *  ② 일반 알·레어 알 → 스페셜 알 승격 — 등급을 없앴으므로 보관 중이던 알은
+     *     그대로 사라지지 않게 스페셜 알로 바꿔 준다(부화장치에 든 알 포함).
+     */
+    normalizePatch18() {
+      const s = this.s;
+      if (!s) return;
+      if (!s._v1024_resetLv100) {
+        let n = 0;
+        const fix = (c) => {
+          if (!c || typeof c !== 'object') return;
+          if ((Number(c.lv) || 0) > 100) { c.lv = 100; c.exp = 0; n++; }
+        };
+        fix(s.partner);
+        (s.box || []).forEach(fix);
+        s._v1024_resetLv100 = true;
+        if (!s.stats) s.stats = {};
+        s.stats.lvReset24 = n;
+        /* 파트너를 되돌린 뒤에는 파트너 참조도 같은 개체(uid)를 유지한다 */
+      }
+      const upgrade = (e) => {
+        if (!e || (e.kind !== 'normal' && e.kind !== 'rare')) return false;
+        e.kind = 'special';
+        if (e.dur !== undefined) e.dur = 60 * 60000;
+        return true;
+      };
+      let eggs = 0;
+      (s.eggs || []).forEach((e) => { if (upgrade(e)) eggs++; });
+      if (s.hatch && Array.isArray(s.hatch.list)) s.hatch.list.forEach((e) => { if (upgrade(e)) eggs++; });
+      if (eggs) s.stats.eggsUpgraded24 = eggs;
+    },
+
     /** 처음 박스를 확인하면 N 배지를 모두 지운다 (박스 화면을 떠날 때 호출) */
     markBoxSeen() {
       let n = 0;
@@ -1542,46 +1600,89 @@
       return arr.sort(cmp);
     },
 
-    /* ---- ★강화 ---- */
+    /* ---- ★강화 (18차 패치 — 상한 ★35 · 10단계부터 같은 포켓몬 재료) ---- */
+    /** 같은 종 강화 재료 후보 — 본인·파트너·즐겨찾기·이로치·SSS 는 절대 쓰지 않는다.
+        일반 중복만 레벨 낮은 순 → 개체값 낮은 순으로 돌려준다. */
+    enhanceFodderList(c) {
+      if (!c) return [];
+      const partnerUid = this.s.partner && this.s.partner.uid;
+      const out = [];
+      (this.s.box || []).forEach((x) => {
+        if (!x || x.uid === c.uid || x.id !== c.id) return;
+        if (partnerUid && x.uid === partnerUid) return;
+        if (x.fav || x.shiny) return;
+        if (this.grade(x.iv).g === 'SSS') return;
+        out.push(x);
+      });
+      const ivSum = (x) => (this.grade(x.iv).total || 0);
+      out.sort((a, b) => (a.lv - b.lv) || (ivSum(a) - ivSum(b)) || String(a.uid).localeCompare(String(b.uid)));
+      return out;
+    },
     enhanceCost(c) {
       const g = global.GameContent;
-      const n = Math.max(0, Math.min(10, (c && c.enhance) || 0));
-      return g ? g.ENHANCE.cost(n) : { coins: 300 + n * 250, candy: 1 + Math.floor(n / 2), stardust: 15 + n * 10 };
+      const n = Math.max(0, Math.min(global.GameContent ? global.GameContent.ENHANCE.MAX : 35, (c && c.enhance) || 0));
+      return g ? g.ENHANCE.cost(n) : { coins: 300 + n * 250, candy: 1 + Math.floor(n / 2), stardust: 15 + n * 10, mons: 0 };
     },
     /** 강화 가능 여부 + 막힌 이유 */
     enhanceState(c) {
-      const n = Math.max(0, Math.min(10, (c && c.enhance) || 0));
+      const max = global.GameContent ? global.GameContent.ENHANCE.MAX : 35;
+      const n = Math.max(0, Math.min(max, (c && c.enhance) || 0));
       const cost = this.enhanceCost(c);
-      const have = { coins: this.s.trainer.coins || 0, candy: this.itemCount('poke-candy'), stardust: this.itemCount('stardust') };
+      const needMons = cost.mons || 0;
+      const fodder = needMons ? this.enhanceFodderList(c) : [];
+      const have = {
+        coins: this.s.trainer.coins || 0,
+        candy: this.itemCount('poke-candy'),
+        stardust: this.itemCount('stardust'),
+        mons: fodder.length
+      };
       const lack = [];
-      if (n >= 10) lack.push('최대 단계');
+      if (n >= max) lack.push('최대 단계');
       else {
-        if (have.coins < cost.coins) lack.push('코인');
-        if (have.candy < cost.candy) lack.push('포켓몬사탕');
-        if (have.stardust < cost.stardust) lack.push('별의모래');
+        if (have.coins < (cost.coins || 0)) lack.push('코인');
+        if (have.candy < (cost.candy || 0)) lack.push('포켓몬사탕');
+        if (have.stardust < (cost.stardust || 0)) lack.push('별의모래');
+        if (needMons && have.mons < needMons) lack.push('같은 포켓몬 ' + needMons + '마리');
       }
-      return { level: n, max: 10, cost, have, ok: n < 10 && lack.length === 0, lack, mul: enhanceMul(n), nextMul: enhanceMul(Math.min(10, n + 1)) };
+      return {
+        level: n, max: max, cost, have, ok: n < max && lack.length === 0, lack,
+        mul: enhanceMul(n), nextMul: enhanceMul(Math.min(max, n + 1)),
+        needMons: needMons, haveMons: have.mons,
+        speciesName: c ? Data.name(c.id) : ''
+      };
     },
     /**
      * 7차 패치 — 여러 단계 한 번에 강화할 때의 예상 비용.
-     *  재료가 모자라면 "가능한 만큼"까지 계산해 준다 (want 보다 steps 가 작을 수 있음).
-     *  반환: { start, want, maxChain, steps, toLevel, cost, mul, nextMul, plenty }
+     *  재료(코인·사탕·모래·같은 포켓몬)가 모자라면 "가능한 만큼"까지 계산한다.
+     *  반환: { start, want, maxChain, steps, toLevel, cost, wantCost, have, mul, nextMul, plenty, needMons, haveMons }
      */
     enhancePlan(c, n) {
       const g = global.GameContent;
-      const start = Math.max(0, Math.min(10, (c && c.enhance) || 0));
-      const maxChain = 10 - start;
+      const max = g ? g.ENHANCE.MAX : 35;
+      const start = Math.max(0, Math.min(max, (c && c.enhance) || 0));
+      const maxChain = max - start;
       const want = Math.max(1, Math.min(maxChain || 1, Math.floor(Number(n)) || 1));
-      const have = { coins: this.s.trainer.coins || 0, candy: this.itemCount('poke-candy'), stardust: this.itemCount('stardust') };
-      let steps = 0;
-      const cost = { coins: 0, candy: 0, stardust: 0 };
-      const wantCost = { coins: 0, candy: 0, stardust: 0 };
+      const have = {
+        coins: this.s.trainer.coins || 0,
+        candy: this.itemCount('poke-candy'),
+        stardust: this.itemCount('stardust'),
+        mons: this.enhanceFodderList(c).length
+      };
+      let steps = 0, monsLeft = have.mons;
+      const cost = { coins: 0, candy: 0, stardust: 0, mons: 0 };
+      const wantCost = { coins: 0, candy: 0, stardust: 0, mons: 0 };
       for (let i = 0; i < want; i++) {
         const lv = start + i;
-        const one = g ? g.ENHANCE.cost(lv) : { coins: 300 + lv * 250, candy: 1 + Math.floor(lv / 2), stardust: 15 + lv * 10 };
-        wantCost.coins += one.coins; wantCost.candy += one.candy; wantCost.stardust += one.stardust;
-        if (steps === i && have.coins >= cost.coins + one.coins && have.candy >= cost.candy + one.candy && have.stardust >= cost.stardust + one.stardust) {
-          cost.coins += one.coins; cost.candy += one.candy; cost.stardust += one.stardust;
+        const one = g ? g.ENHANCE.cost(lv) : { coins: 300 + lv * 250, candy: 1 + Math.floor(lv / 2), stardust: 15 + lv * 10, mons: 0 };
+        const om = one.mons || 0;
+        wantCost.coins += one.coins || 0; wantCost.candy += one.candy || 0; wantCost.stardust += one.stardust || 0; wantCost.mons += om;
+        if (steps === i &&
+            have.coins >= cost.coins + (one.coins || 0) &&
+            have.candy >= cost.candy + (one.candy || 0) &&
+            have.stardust >= cost.stardust + (one.stardust || 0) &&
+            monsLeft >= om) {
+          cost.coins += one.coins || 0; cost.candy += one.candy || 0; cost.stardust += one.stardust || 0; cost.mons += om;
+          monsLeft -= om;
           steps++;
         }
       }
@@ -1591,46 +1692,63 @@
         wantToLevel: start + want,
         cost: cost, wantCost: wantCost, have: have,
         plenty: steps === want,
-        mul: enhanceMul(start), nextMul: enhanceMul(toLevel)
+        mul: enhanceMul(start), nextMul: enhanceMul(toLevel),
+        needMons: wantCost.mons, haveMons: have.mons,
+        speciesName: c ? Data.name(c.id) : ''
       };
     },
-    /** ★강화 실행 */
+    /** ★강화 실행 — 같은 포켓몬 재료는 실제 박스에서 지운다 */
     doEnhance(c) {
+      const max = global.GameContent ? global.GameContent.ENHANCE.MAX : 35;
       const st = this.enhanceState(c);
-      if (!st.ok) return { ok: false, msg: st.level >= 10 ? '이미 최대 강화 단계예요' : '재료가 부족해요 (' + st.lack.join(' · ') + ')' };
-      this.s.trainer.coins -= st.cost.coins;
-      this.consume('poke-candy', st.cost.candy);
-      this.consume('stardust', st.cost.stardust);
+      if (!st.ok) return { ok: false, msg: st.level >= max ? '이미 최대 강화 단계예요' : '재료가 부족해요 (' + st.lack.join(' · ') + ')' };
+      const needMons = st.cost.mons || 0;
+      const fodder = needMons ? this.enhanceFodderList(c).slice(0, needMons) : [];
+      if (fodder.length < needMons) {
+        return { ok: false, msg: '같은 포켓몬 재료가 부족해요 (' + fodder.length + '/' + needMons + '마리)' };
+      }
+      this.s.trainer.coins -= st.cost.coins || 0;
+      if (st.cost.candy) this.consume('poke-candy', st.cost.candy);
+      if (st.cost.stardust) this.consume('stardust', st.cost.stardust);
+      if (needMons) {
+        const kill = fodder.map(x => x.uid);
+        this.s.box = (this.s.box || []).filter(x => kill.indexOf(x.uid) < 0);
+      }
       c.enhance = st.level + 1;
       this.s.stats.enhances = (this.s.stats.enhances || 0) + 1;
       this.questAdd('enhance', 1);
       this.save();
-      return { ok: true, level: c.enhance, cost: st.cost, mul: enhanceMul(c.enhance) };
+      return {
+        ok: true, level: c.enhance, cost: st.cost, mul: enhanceMul(c.enhance),
+        usedMons: fodder.map(x => ({ uid: x.uid, lv: x.lv, ivTotal: this.grade(x.iv).total }))
+      };
     },
     /**
      * 7차 패치 — ★강화 여러 단계 한 번에 (＋1 · ＋3 · ＋5 · 최대).
      *  재료가 모자라면 가능한 데까지 하고, 몇 단계까지 올라갔는지 돌려준다.
      */
     enhanceMany(c, n) {
+      const max = global.GameContent ? global.GameContent.ENHANCE.MAX : 35;
       if (!c) return { ok: false, msg: '친구를 찾을 수 없어요', done: 0 };
       const plan = this.enhancePlan(c, n);
       const from = plan.start;
-      if (plan.start >= 10) return { ok: false, msg: '이미 최대 강화 단계예요', done: 0, from: from, level: from };
+      if (plan.start >= max) return { ok: false, msg: '이미 최대 강화 단계예요', done: 0, from: from, level: from };
       if (!plan.steps) {
         const st = this.enhanceState(c);
         return { ok: false, msg: '재료가 부족해요 (' + st.lack.join(' · ') + ')', done: 0, from: from, level: from };
       }
-      const cost = { coins: 0, candy: 0, stardust: 0 };
+      const cost = { coins: 0, candy: 0, stardust: 0, mons: 0 };
       let done = 0;
       for (let i = 0; i < plan.steps; i++) {
         const r = this.doEnhance(c);
         if (!r.ok) break;
-        cost.coins += r.cost.coins; cost.candy += r.cost.candy; cost.stardust += r.cost.stardust;
+        cost.coins += r.cost.coins || 0; cost.candy += r.cost.candy || 0; cost.stardust += r.cost.stardust || 0; cost.mons += r.cost.mons || 0;
         done++;
       }
       return {
         ok: done > 0, done: done, from: from, level: c.enhance,
-        cost: cost, mul: enhanceMul(c.enhance), short: done < plan.want
+        cost: cost, mul: enhanceMul(c.enhance), short: done < plan.want,
+        needMons: plan.needMons, haveMons: plan.haveMons
       };
     },
 
@@ -1758,7 +1876,7 @@
        ================================================================== */
     pvpCfg() {
       const g = global.GameData && global.GameData.PVP;
-      return g || { coins: 1000, tssrDrop: 0.01, TSSR_ITEMS: ['master-ball', 'egg-mythic', 'tssr-crown', 'tssr-shiny-capsule'] };
+      return g || { coins: 1000, tssrDrop: 0.01, TSSR_ITEMS: ['egg-mythic', 'tssr-crown', 'tssr-shiny-capsule'] };
     },
     /** 이 방의 보상을 이미 받았는가 */
     pvpRewarded(code) {
@@ -1853,7 +1971,7 @@
         return (c.iv || []).every(v => v >= 31) ? { ok: false, why: '이미 모든 IV 31' } : { ok: true, why: '' };
       }
       if (info.effect === 'shiny-convert') return c.shiny ? { ok: false, why: '이미 이로치' } : { ok: true, why: '' };
-      if (info.effect === 'enhance-3') return ((c.enhance || 0) >= 10) ? { ok: false, why: '이미 ★+10' } : { ok: true, why: '' };
+      if (info.effect === 'enhance-3') return ((c.enhance || 0) >= 35) ? { ok: false, why: '이미 ★+35' } : { ok: true, why: '' };
       return { ok: true, why: '' };
     },
     /** 대단한 특훈 왕관 — 개체값 6개를 모두 31로 */
@@ -1878,14 +1996,14 @@
       this.save();
       return { ok: true, name: Data.name(c.id), already: was };
     },
-    /** 초월 강화 코어 — 재료 없이 ★강화 +3단계 (최대 ★+10) */
+    /** 초월 강화 코어 — 재료 없이 ★강화 +3단계 (최대 ★+35) */
     useEnhanceCore(uid) {
       const c = this.findCreature(uid);
       const can = this.tssrUsable('tssr-enhance-core', c);
       if (!can.ok) return { ok: false, msg: can.why };
       this.consume('tssr-enhance-core', 1);
-      const from = Math.max(0, Math.min(10, c.enhance || 0));
-      const to = Math.min(10, from + 3);
+      const from = Math.max(0, Math.min(35, c.enhance || 0));
+      const to = Math.min(35, from + 3);
       c.enhance = to;
       this.s.stats.enhances = (this.s.stats.enhances || 0) + (to - from);
       this.questAdd('enhance', to - from);
@@ -2286,7 +2404,7 @@
     },
     /**
      * 7차 패치 — 메가 콜로세움 승리 시 TSSR 아이템 추가 드롭.
-     *  기본 1.8% · 현재 TSSR 등급 아이템(마스터볼 / 신화의 알) 중 하나. 아니면 null.
+     *  기본 1.8% · 현재 TSSR 등급 아이템(신화의 알 / 특훈 왕관 / 이로치 캡슐) 중 하나. 아니면 null.
      *  rnd 를 넘기면 테스트에서 확률을 고정할 수 있다.
      */
     colosseumTssr(rnd) {
@@ -2294,8 +2412,8 @@
       const rate = cfg.tssrDrop || 0;
       const r = (typeof rnd === 'function' ? rnd : Math.random)();
       if (!rate || r >= rate) return null;
-      /* 9차 패치 — TSSR 등급은 4종(마스터볼·특훈 왕관·신화의 알·이로치 캡슐)만 */
-      const list = (cfg.TSSR_ITEMS && cfg.TSSR_ITEMS.length) ? cfg.TSSR_ITEMS : ['master-ball', 'egg-mythic'];
+      /* 18차 패치 — TSSR 등급은 3종(신화의 알·특훈 왕관·이로치 캡슐)만 */
+      const list = (cfg.TSSR_ITEMS && cfg.TSSR_ITEMS.length) ? cfg.TSSR_ITEMS : ['egg-mythic', 'tssr-crown', 'tssr-shiny-capsule'];
       return list[Math.floor((typeof rnd === 'function' ? rnd : Math.random)() * list.length)] || list[0];
     },
 
@@ -2763,7 +2881,7 @@
       if (i < 0) return { ok: false, msg: '부화 중인 알이 없어요' };
       const e = h.list[i];
       if (this.eggRemaining(e) > 0) return { ok: false, msg: '아직 부화하지 않았어요' };
-      const info = G.EGGS[e.kind] || G.EGGS.normal;
+      const info = G.EGGS[e.kind] || G.EGGS.special;
       const rand = opts.rand || Math.random;
       const species = G.hatchSpecies(e.kind, rand);
       const level = G.hatchLevel(e.kind, rand);

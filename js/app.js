@@ -258,8 +258,13 @@
         }));
       }
       await new Promise(r => setTimeout(r, 320));      // 토스트가 한 번 보이게
+      /* ③ 대기 중인 새 서비스 워커가 있으면 바로 활성화시킨다 */
+      if (global.navigator && navigator.serviceWorker && navigator.serviceWorker.controller) {
+        try { navigator.serviceWorker.controller.postMessage('skipWaiting'); } catch (e) { /* 무시 */ }
+      }
       const next = (global.location.pathname || '/') + '?v=' + Date.now();
-      /* ③ 캐시 없는 새 주소로 다시 열기 (테스트에서는 __patchReload 로 주소만 확인) */
+      /* ④ 캐시 없는 새 주소로 다시 열기 (테스트에서는 __patchReload 로 주소만 확인) */
+      applyPatch.__reloading = true;
       if (typeof global.__patchReload === 'function') global.__patchReload(next);
       else global.location.replace(next);
       return true;
@@ -412,10 +417,20 @@
       renderStarters();
     }
 
-    // 서비스 워커
+    // 서비스 워커 — 18차 패치: updateViaCache 'none' + 즉시 update 로 새 sw.js 를 바로 확인한다.
+    // (sw.js 가 셸 파일을 Network-First 로 받으므로, 등록만 갱신돼도 새 JS 가 바로 실행된다)
     if ('serviceWorker' in navigator) {
       try {
-        await navigator.serviceWorker.register('sw.js');
+        const hadController = !!navigator.serviceWorker.controller;
+        const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+        try { await reg.update(); } catch (e) { /* 오프라인이면 다음에 */ }
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!hadController || applyPatch.__reloading) return;
+          if (global.UI) global.UI.toast('새 패치가 준비됐어요 — 상단 ↻ 를 누르면 바로 적용됩니다', 'good', 3200);
+        });
+        if (reg.waiting) {
+          try { reg.waiting.postMessage('skipWaiting'); } catch (e) { /* 무시 */ }
+        }
       } catch (e) {
         console.warn('SW 등록 실패 (http:// 로 실행하면 정상 동작합니다)', e);
       }

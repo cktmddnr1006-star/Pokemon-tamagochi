@@ -33,7 +33,7 @@
     opts = opts || {};
     const mon = Data.mon(speciesId);
     const iv = opts.iv || S().rollIV(opts.ivFloor || 0);
-    const enhance = Math.max(0, Math.min(10, opts.enhance || 0));
+    const enhance = Math.max(0, Math.min(35, opts.enhance || 0));
     const st = S().statsOf(mon, level, iv, enhance);
     if (opts.mega) {
       const k = GameData.MEGA_BOOST || 1.35;

@@ -1,7 +1,7 @@
 /* ==========================================================================
    gacha.js — 3차 패치 (순수 로직)
      · 종합 가챠 — 1회 / 10연차 · 천장 30회 · 등급 R / SR / SSR
-     · 알 — 일반(5분) · 레어(20분) · 스페셜(60분) → 부화 종족 추첨
+     · 알 — 스페셜(60분) · 신화(180분) → 부화 종족 추첨
      · 포켓몬 액세서리 10종 — SVG 스티커 & 오라 마크업
    DOM을 쓰지 않습니다. (quickjs 단위 테스트 대상)
    ========================================================================== */
@@ -13,7 +13,7 @@
   /* ======================================================================
      등급 · 가격 · 천장
        · TSSR — 6차 패치에서 SSR 위에 신설한 붉은색 최상위 등급
-         (마스터볼 · 신화의 알) 아주 낮은 확률로만 나오고, 천장으로는 절대 나오지 않는다.
+         (신화의 알 · 특훈 왕관 · 이로치 캡슐) 아주 낮은 확률로만 나오고, 천장으로는 절대 나오지 않는다.
      ====================================================================== */
   const RARITY = {
     R:    { key: 'R',    label: 'R',    ko: '레어',       color: '#8fd8ff', deep: '#2b6ea8' },
@@ -21,7 +21,7 @@
     SSR:  { key: 'SSR',  label: 'SSR',  ko: '스페셜',     color: '#ffd76a', deep: '#a86a00' },
     TSSR: { key: 'TSSR', label: 'TSSR', ko: '신화',       color: '#ff5468', deep: '#8b0f1c' }
   };
-  /* TSSR 0.05% (약 1/2000) — 마스터볼·신화의 알은 여기서만 나온다 */
+  /* TSSR 0.05% (약 1/2000) — 신화의 알 · 특훈 왕관 · 이로치 캡슐은 여기서만 나온다 */
   const RARITY_RATE = { R: 0.6995, SR: 0.25, SSR: 0.05, TSSR: 0.0005 };
   const RARITY_KEYS = ['R', 'SR', 'SSR', 'TSSR'];
   const PITY = 30;                                  // 30회마다 SSR 확정 (TSSR 제외)
@@ -29,21 +29,12 @@
   const ORDER = { R: 0, SR: 1, SSR: 2, TSSR: 3 };
 
   /* ======================================================================
-     알
+     알 — 18차 패치: 스페셜 · 신화의 알 두 등급만
      ====================================================================== */
+  /* 18차 패치 — 일반 알(egg-normal) · 레어 알(egg-rare) 등급을 완전히 없앴다.
+     스페셜 알 · 신화의 알 두 등급만 남고, 예전 세이브에 있던 일반·레어 알은
+     세이브를 읽을 때 스페셜 알로 승격한다(State.migratePatch18). */
   const EGGS = {
-    normal: {
-      kind: 'normal', name: '일반 알', item: 'egg-normal', minutes: 5,
-      ivFloor: 10, shinyRate: 1 / 64, lv: [8, 20],
-      c1: '#bfe9ff', c2: '#f3fbff', spot: '#7fc6ee', pool: 'common',
-      desc: '5분 · 흔한 친구 · IV 10~31 보장'
-    },
-    rare: {
-      kind: 'rare', name: '레어 알', item: 'egg-rare', minutes: 20,
-      ivFloor: 10, shinyRate: 1 / 36, lv: [18, 34],
-      c1: '#dcc6ff', c2: '#f8f1ff', spot: '#a97df0', pool: 'rare',
-      desc: '20분 · 강한 친구 · IV 10~31 보장'
-    },
     special: {
       kind: 'special', name: '스페셜 알', item: 'egg-special', minutes: 60,
       ivFloor: 12, shinyRate: 1 / 16, lv: [30, 50],
@@ -58,15 +49,13 @@
       desc: '180분 · 최상위 전설·환상 · 개체 SS~SSS(150+) · Lv.55~75 · 이로치 1/6'
     }
   };
-  const EGG_KINDS = ['normal', 'rare', 'special', 'mythic'];
+  const EGG_KINDS = ['special', 'mythic'];
   /** 알 등급 우선순위 — 부화장치 빈 칸에는 가장 높은 등급의 알이 자동 투입된다 */
-  const EGG_RANK = { normal: 1, rare: 2, special: 3, mythic: 4 };
+  const EGG_RANK = { special: 1, mythic: 2 };
   /** 알 보관 최대 개수 (4차 패치: 6 → 10) */
   const EGG_MAX = Infinity;   // 7차 패치 — 알 보관 무제한
 
   function eggKindOf(itemId) {
-    if (itemId === 'egg-normal') return 'normal';
-    if (itemId === 'egg-rare') return 'rare';
     if (itemId === 'egg-special') return 'special';
     if (itemId === 'egg-mythic') return 'mythic';
     return null;
@@ -515,9 +504,7 @@
      가챠 풀
      ====================================================================== */
   /** 아이템 · 알 (액세서리는 해금 상황에 따라 동적으로 붙는다)
-      17차 패치 — 일반 알(egg-normal) · 레어 알(egg-rare)을 가챠 풀에서 제거했다.
-      알은 스페셜(SSR) · 신화(TSSR) 두 등급만 나오고, 이미 갖고 있던 일반·레어 알은
-      EGGS 정의를 그대로 두어 부화장치에서 정상 부화할 수 있다. */
+      18차 패치 — 알은 스페셜(SSR) · 신화(TSSR) 두 등급만. 마스터볼도 TSSR 풀에서 뺐다. */
   const POOL_ITEMS = [
     /* ---- R (70%) ---- */
     { id: 'great-ball',  kind: 'item', rarity: 'R',   weight: 10, n: 5 },
@@ -535,9 +522,8 @@
     { id: 'egg-special', kind: 'egg',  rarity: 'SSR', weight: 30 },
     { id: 'rare-candy',  kind: 'item', rarity: 'SSR', weight: 12, n: 3 },
     { id: 'poke-candy',  kind: 'item', rarity: 'SSR', weight: 10, n: 20 },
-    /* ---- TSSR (0.05%) — 9차 패치: 마스터볼 · 대단한 특훈 왕관 · 신화의 알 · 이로치 캡슐 4종만 ---- */
+    /* ---- TSSR (0.05%) — 18차 패치: 신화의 알 · 대단한 특훈 왕관 · 이로치 캡슐 3종 ---- */
     { id: 'egg-mythic',         kind: 'egg',  rarity: 'TSSR', weight: 14 },
-    { id: 'master-ball',        kind: 'item', rarity: 'TSSR', weight: 12, n: 1 },
     { id: 'tssr-crown',         kind: 'item', rarity: 'TSSR', weight: 10, n: 1 },
     { id: 'tssr-shiny-capsule', kind: 'item', rarity: 'TSSR', weight: 10, n: 1 }
   ];
@@ -708,8 +694,7 @@
          600급 환상(뮤·자루도·볼케니언 등)도 풀에는 남지만 확률은 낮다. */
       weights = list.map(m => Math.exp(-Math.max(0, 760 - m.bst) / 60));
     } else {
-      const falloff = kind === 'rare' ? 130 : 95;
-      weights = list.map(m => Math.exp(-Math.max(0, m.bst - 360) / falloff));
+      weights = list.map(m => Math.exp(-Math.max(0, m.bst - 360) / 95));
     }
     const total = weights.reduce((a, b) => a + b, 0);
     let r = rand() * total;
@@ -724,7 +709,7 @@
   /** 알 종류 → 태어날 레벨 */
   function hatchLevel(kind, rand) {
     rand = rand || Math.random;
-    const e = EGGS[kind] || EGGS.normal;
+    const e = EGGS[kind] || EGGS.special;
     const [a, b] = e.lv;
     return Math.max(1, Math.round(a + rand() * (b - a)));
   }
@@ -745,7 +730,7 @@
 
   /** 알 그림 (CSS 달걀) — kind 별 색 */
   function eggArt(kind, cls) {
-    const e = EGGS[kind] || EGGS.normal;
+    const e = EGGS[kind] || EGGS.special;
     return '<span class="egg-art ' + (cls || '') + '" data-egg="' + e.kind + '"' +
       ' style="--e1:' + e.c1 + ';--e2:' + e.c2 + ';--e3:' + e.spot + '"><i class="egg-spot s1"></i>' +
       '<i class="egg-spot s2"></i><i class="egg-spot s3"></i></span>';

@@ -164,7 +164,8 @@
     S.addExp(c1, 999999999);
     eq(c1.lv, 200, '최대 레벨 200 제한');
     ok(S.expNext(150) > S.expNext(100), 'Lv.100 이후에도 요구 경험치가 완만히 증가');
-    ok(S.expNext(199) < S.expNext(100) * 1.4, 'Lv.200 구간 경험치가 터무니없이 커지지 않음', S.expNext(199));
+    ok(S.expNext(101) >= S.expNext(100) * 5 && S.expNext(101) < S.expNext(100) * 5.02, 'Lv.101 요구 경험치 = Lv.100의 5배', S.expNext(101));
+    ok(S.expNext(199) < S.expNext(100) * 6.4, 'Lv.200 구간 경험치가 터무니없이 커지지 않음', S.expNext(199));
     ok(S.expNext(60) > S.expNext(30), '레벨이 높을수록 요구 경험치 증가');
 
     /* ---------------- 5. 돌봄 욕구 ---------------- */
@@ -799,13 +800,14 @@
     S.reset(); S.s = S.defaults();
     const enhM = S.creature(25, { level: 50, iv: [31, 31, 31, 31, 31, 31] });
     S.s.partner = enhM;
-    eq(GC.ENHANCE.MAX, 10, '최대 10단계');
+    eq(GC.ENHANCE.MAX, 35, '최대 35단계');
     eq(GC.ENHANCE.mul(0), 1, '0단계 = 배율 1');
     ok(Math.abs(GC.ENHANCE.mul(10) - 1.4) < 1e-9, '10단계 = +40%');
     ok(Math.abs(GC.ENHANCE.mul(5) - 1.2) < 1e-9, '5단계 = +20%');
+    ok(Math.abs(GC.ENHANCE.mul(35) - 2.4) < 1e-9, '35단계 = +140%');
     ok(GC.ENHANCE.cost(9).coins > GC.ENHANCE.cost(0).coins, '단계가 높을수록 코인 비용 증가');
     ok(GC.ENHANCE.cost(9).candy >= GC.ENHANCE.cost(0).candy, '사탕 비용 증가');
-    ok(GC.ENHANCE.total().candy > 10, '10단계 총 사탕 비용', GC.ENHANCE.total().candy);
+    ok(GC.ENHANCE.total(10).candy === 500, '0→10단계 총 사탕 500', GC.ENHANCE.total(10).candy);
     const stB = S.statsOf(D.mon(25), 50, enhM.iv, 0);
     const st5 = S.statsOf(D.mon(25), 50, enhM.iv, 5);
     const st10 = S.statsOf(D.mon(25), 50, enhM.iv, 10);
@@ -967,14 +969,15 @@
     eq(GC.monthInfo(1).legend, 150, '2월 전설 = 뮤츠');
     eq(GC.monthInfo(2).legend, 249, '3월 전설 = 루기아');
     ok(GC.attendReward(10, 28).creature === 144, '28일 완주 보상에 이달의 전설');
-    ok(GC.attendReward(10, 28).items.some(p => p[0] === 'master-ball'), '28일 완주 보상에 마스터볼');
+    ok(GC.attendReward(10, 28).items.some(p => p[0] === 'tssr-crown'), '28일 완주 보상에 대단한 특훈 왕관');
+    ok(!GC.attendReward(10, 28).items.some(p => p[0] === 'master-ball'), '28일 완주 보상에 마스터볼 없음');
     S.s.attend.n = 27;
     S.s.attend.last = '';
     const att28 = S.attendClaim();
     ok(att28.ok && att28.day === 28, '28일차 출석');
     ok(att28.creature && att28.creature.id === 144, '28일 완주 시 전설 획득');
     ok(S.allCreatures().some(c => c.id === 144), '획득한 전설이 박스에 들어감');
-    ok(S.itemCount('master-ball') >= 1, '마스터볼 지급');
+    ok(S.itemCount('tssr-crown') >= 1, '대단한 특훈 왕관 지급');
     ok(!S.attendInfo().can, '28일 완주 후 더 이상 출석 불가');
     GC.setClock('2026-12-01T09:00:00+09:00');
     const ai2 = S.attendInfo();
@@ -1011,7 +1014,7 @@
     ok(chL.lvMax >= 240, '10성 보스 상한 Lv.240 이상', chL.lvMax);
     eq(chL.party, 6, '10성 6마리 편성');
     ok(chL.reward.coins > chM.reward.coins * 2 && chL.reward.exp > chM.reward.exp * 2, '10성 보상은 7성의 2배 이상');
-    ok(chL.reward.tickets >= 1 && chL.reward.items.some(p => p[0] === 'master-ball'), '10성 보상에 가챠 티켓·마스터볼');
+    ok(chL.reward.tickets >= 1 && chL.reward.items.some(p => p[0] === 'tssr-shiny-capsule'), '10성 보상에 가챠 티켓·이로치 캡슐');
     ok(chL.ivFloor >= 20 && chL.shinyRate >= 1 / 8, '10성 IV 20 · 이로치 1/8', `${chL.ivFloor}/${chL.shinyRate}`);
     const chPlan2 = S.challengePlan();
     eq(chPlan2.tiers.map(t => t.boss).join(','), chPlan.tiers.map(t => t.boss).join(','), '같은 날 = 같은 보스(결정적)');
@@ -1136,7 +1139,8 @@
     });
     ok(rtab.SSR.length >= 4, 'SSR 풀에 4종 이상', rtab.SSR.length);
     ok(rtab.SSR.some(x => x.kind === 'egg'), 'SSR 풀에 스페셜 알');
-    ok(rtab.TSSR.some(x => x.id === 'master-ball'), 'TSSR 풀에 마스터볼');
+    ok(rtab.TSSR.some(x => x.id === 'tssr-crown'), 'TSSR 풀에 대단한 특훈 왕관');
+    ok(!rtab.TSSR.some(x => x.id === 'master-ball'), 'TSSR 풀에 마스터볼 없음');
     ok(!rtab.SSR.some(x => x.id === 'master-ball'), '마스터볼은 SSR 풀에서 제외');
     ok(rtab.SR.some(x => x.id === 'crown'), 'SR 풀에 왕관(SSR 액세서리 아님)');
     ok(GA.ACC_IDS.length >= 100, '액세서리 100종 이상', GA.ACC_IDS.length);
@@ -1208,10 +1212,10 @@
     group('가챠 지급 · 중복');
     S.reset(); S.s = S.defaults();
     const eggBefore = S.eggList().length;
-    const eggRes = S.applyGachaResult({ kind: 'egg', id: 'egg-rare', rarity: 'SR' });
+    const eggRes = S.applyGachaResult({ kind: 'egg', id: 'egg-special', rarity: 'SSR' });
     eq(S.eggList().length, eggBefore + 1, '알은 알 보관함으로');
-    eq(S.eggList()[0].kind, 'rare', '레어 알 저장');
-    eq(eggRes.name, '레어 알', '알 이름 표시');
+    eq(S.eggList()[0].kind, 'special', '스페셜 알 저장');
+    eq(eggRes.name, '스페셜 알', '알 이름 표시');
     const accRes = S.applyGachaResult({ kind: 'acc', id: 'crown', rarity: 'SR' });
     ok(accRes.dup === false && S.hasAcc('crown'), '새 액세서리 획득');
     const gCandy0 = S.itemCount('poke-candy');
@@ -1242,14 +1246,14 @@
     group('알 부화장치');
     S.reset(); S.s = S.defaults();
     eq(S.eggCount(), 0, '처음엔 알 없음');
-    const en = S.addEgg('egg-normal');
-    ok(!!en && en.kind === 'normal', '일반 알 획득');
-    S.addEgg('egg-rare', 2);
-    eq(S.eggCount('rare'), 2, '레어 알 2개');
+    const en = S.addEgg('egg-special');
+    ok(!!en && en.kind === 'special', '스페셜 알 획득');
+    S.addEgg('egg-special', 2);
+    eq(S.eggCount('special'), 3, '스페셜 알 3개');
     eq(S.eggCount(), 3, '총 3개');
-    eq(GA.eggDur('normal'), 5 * 60000, '일반 알 5분');
-    eq(GA.eggDur('rare'), 20 * 60000, '레어 알 20분');
     eq(GA.eggDur('special'), 60 * 60000, '스페셜 알 60분');
+    eq(GA.eggDur('mythic'), 180 * 60000, '신화의 알 180분');
+    ok(!S.addEgg('egg-normal') && !S.addEgg('egg-rare'), '일반·레어 알은 더 이상 획득 불가');
 
     // 부화장치 기본 1칸
     eq(S.hatchSlots(), 1, '기본 1칸');
@@ -1275,12 +1279,12 @@
     eq(S.hatchSlotCost(), 0, '최대 5칸이면 비용 0');
     ok(!S.unlockHatchSlot().ok, '최대 5칸');
 
-    // 실시간 계산
+    // 실시간 계산 — 스페셜 알 60분
     const hEntry = S.hatchery().list[0];
     const left0 = S.eggRemaining(hEntry);
-    ok(left0 > 4.8 * 60000 && left0 <= 5 * 60000, '남은 시간 = 알 시간', left0);
+    ok(left0 > 59.8 * 60000 && left0 <= 60 * 60000, '남은 시간 = 알 시간', left0);
     const fakeAt = Date.now() + 2 * 60000;
-    ok(Math.abs(S.eggRemaining(hEntry, fakeAt) - 3 * 60000) < 50, '2분 경과 → 3분 남음 (Date.now 기준)', S.eggRemaining(hEntry, fakeAt));
+    ok(Math.abs(S.eggRemaining(hEntry, fakeAt) - 58 * 60000) < 50, '2분 경과 → 58분 남음 (Date.now 기준)', S.eggRemaining(hEntry, fakeAt));
     const view = S.hatchSlotsView();
     eq(view.filter(Boolean).length, 2, '부화 중 2개');
     ok(view[0].pct >= 0 && view[0].pct <= 1, '진행률 0~1%');
@@ -1297,23 +1301,23 @@
     eq(boostNone.length, 2, '두 칸 모두 단축');
 
     // 부화 완료 → 고개체 탄생
-    hEntry.start = Date.now() - 600000;                 // 충분히 오래전
+    hEntry.start = Date.now() - 3600000;                 // 충분히 오래전
     eq(S.hatchReadyCount(), 1, '부화 준비 완료 카운트');
     ok(!S.collectEgg(S.hatchery().list[1].uid).ok, '아직 안 된 알은 수령 불가');
     const boxN = S.allCreatures().length;
     const hatch = S.collectEgg(hEntry.uid, { rand: seeded(13) });
     ok(hatch.ok && !!hatch.creature, '부화 성공');
     eq(S.allCreatures().length, boxN + 1, '박스에 합류');
-    ok(hatch.creature.iv.every(v => v >= GA.EGGS.normal.ivFloor && v <= 31), 'IV 10~31 보장', hatch.creature.iv.join(','));
-    ok(hatch.creature.lv >= GA.EGGS.normal.lv[0] && hatch.creature.lv <= GA.EGGS.normal.lv[1], '알 종류별 레벨 범위', hatch.creature.lv);
+    ok(hatch.creature.iv.every(v => v >= GA.EGGS.special.ivFloor && v <= 31), 'IV 12~31 보장', hatch.creature.iv.join(','));
+    ok(hatch.creature.lv >= GA.EGGS.special.lv[0] && hatch.creature.lv <= GA.EGGS.special.lv[1], '알 종류별 레벨 범위', hatch.creature.lv);
     eq(hatch.creature.origin, 'egg', '출생 기록 egg');
-    ok(GA.poolFor('normal').some(m => m.id === hatch.species), '일반 알 풀 종족에서 탄생', hatch.species);
+    ok(GA.poolFor('special').some(m => m.id === hatch.species), '스페셜 알 풀 종족에서 탄생', hatch.species);
     eq(S.s.stats.hatches, 1, '부화 횟수 기록');
     ok(S.s.dex.caught[hatch.species] >= 1, '도감 등록');
     eq(S.hatchery().list.length, 2, '부화한 칸이 자동으로 다시 채워짐');
-    ok(S.hatchery().list.every(e => e.kind === 'rare'), '가장 높은 등급(레어) 알 자동 투입', S.hatchery().list.map(e => e.kind).join(','));
+    ok(S.hatchery().list.every(e => e.kind === 'special'), '남은 알이 자동 투입', S.hatchery().list.map(e => e.kind).join(','));
 
-    // 스페셜 알 풀 = 전설
+    // 스페셜 알 풀 = 전설 · 신화의 알은 더 높은 보장
     S.reset(); S.s = S.defaults();
     const spEgg = S.addEgg('egg-special');
     S.putEgg(spEgg.uid);
@@ -1323,13 +1327,14 @@
     ok(GameData && S.s.dex.caught[spHatch.species] >= 1, '스페셜 알 도감 등록');
     ok(GA.poolFor('special').every(m => m.legend), '스페셜 알 풀은 전설/환상만');
     ok(spHatch.creature.iv.every(v => v >= 12), '스페셜 알 IV 12 이상', spHatch.creature.iv.join(','));
-    ok(GA.EGGS.special.shinyRate > GA.EGGS.normal.shinyRate, '스페셜 알 이로치 확률이 더 높음(1/16 > 1/64)');
+    ok(GA.EGGS.mythic.shinyRate > GA.EGGS.special.shinyRate, '신화의 알 이로치 확률이 더 높음(1/6 > 1/16)');
+    eq(GA.EGG_KINDS.join(','), 'special,mythic', '알 등급은 스페셜·신화 둘만');
 
     // 퀘스트·출석 보상에 알과 티켓이 섞여도 지급
     S.reset(); S.s = S.defaults();
     const eggQ0 = S.eggCount();
     const ballQ0 = S.itemCount('poke-ball');
-    S._grant({ coins: 0, tickets: 2, items: [['egg-normal', 1], ['poke-ball', 1]] });
+    S._grant({ coins: 0, tickets: 2, items: [['egg-special', 1], ['poke-ball', 1]] });
     eq(S.eggCount(), eggQ0 + 1, '보상의 알이 알 보관함으로');
     eq(S.ticketCount(), 2, '보상 티켓 지급');
     eq(S.itemCount('poke-ball'), ballQ0 + 1, '일반 아이템도 함께');
@@ -1728,41 +1733,40 @@
     S.reset(); S.s = S.defaults();
     eq(S.eggMax(), Infinity, '알 보관 상한 없음');
     eq(GX2.EGG_MAX, Infinity, 'Gacha.EGG_MAX = 무제한');
-    for (let i = 0; i < 30; i++) S.addEgg('egg-normal');
+    for (let i = 0; i < 30; i++) S.addEgg('egg-special');
     eq(S.eggCount(), 30, '10개를 넘겨 30개까지 보관');
-    ok(!!S.addEgg('egg-rare'), '31번째 알도 획득');
-    eq(S.eggCount('rare'), 1, '레어 알 1개');
+    ok(!!S.addEgg('egg-mythic'), '31번째 알도 획득');
+    eq(S.eggCount('mythic'), 1, '신화의 알 1개');
     ok(!S.eggFull(), '가득 차지 않는다');
-    const fullG = S.applyGachaResult({ kind: 'egg', id: 'egg-normal', rarity: 'R' });
+    const fullG = S.applyGachaResult({ kind: 'egg', id: 'egg-special', rarity: 'SSR' });
     ok(!fullG.eggFull && !!fullG.egg, '가챠 알도 항상 지급');
     eq(S.eggRoom(), Infinity, '여유 무한');
-    ok(!!S.addEgg('egg-special'), '특수 알도 획득');
+    ok(!S.addEgg('egg-normal') && !S.addEgg('egg-rare'), '일반·레어 알은 획득 불가');
     /* 알 판매 (7차 패치) */
-    eq(S.eggSellPrice('normal'), GD.SELL_PRICE['egg-normal'], '일반 알 판매가');
+    eq(S.eggSellPrice('special'), GD.SELL_PRICE['egg-special'], '스페셜 알 판매가');
     eq(S.eggSellPrice('mythic'), GD.SELL_PRICE['egg-mythic'], '신화의 알 판매가');
-    ok(S.eggSellPrice('mythic') > S.eggSellPrice('special') && S.eggSellPrice('special') > S.eggSellPrice('rare')
-      && S.eggSellPrice('rare') > S.eggSellPrice('normal'), '등급이 높을수록 비싸다');
+    ok(S.eggSellPrice('mythic') > S.eggSellPrice('special'), '등급이 높을수록 비싸다');
     const coinsEgg = S.s.trainer.coins;
-    const nNormal = S.eggCount('normal');
-    const sellE = S.sellEggs('normal', 5);
-    ok(sellE.ok && sellE.qty === 5, '일반 알 5개 판매');
-    eq(sellE.total, S.eggSellPrice('normal') * 5, '판매 합계');
+    const nSpecial = S.eggCount('special');
+    const sellE = S.sellEggs('special', 5);
+    ok(sellE.ok && sellE.qty === 5, '스페셜 알 5개 판매');
+    eq(sellE.total, S.eggSellPrice('special') * 5, '판매 합계');
     eq(S.s.trainer.coins, coinsEgg + sellE.total, '코인 증가');
-    eq(S.eggCount('normal'), nNormal - 5, '알 5개 감소');
-    const sellOver = S.sellEggs('normal', 999);
-    eq(sellOver.qty, nNormal - 5, '보유량까지만 판매');
-    eq(S.eggCount('normal'), 0, '일반 알 모두 판매');
-    ok(!S.sellEggs('normal', 1).ok, '없는 알은 판매 불가');
+    eq(S.eggCount('special'), nSpecial - 5, '알 5개 감소');
+    const sellOver = S.sellEggs('special', 999);
+    eq(sellOver.qty, nSpecial - 5, '보유량까지만 판매');
+    eq(S.eggCount('special'), 0, '스페셜 알 모두 판매');
+    ok(!S.sellEggs('special', 1).ok, '없는 알은 판매 불가');
     /* 부화장치에 들어간 알은 판매 대상이 아니다 */
     S.reset(); S.s = S.defaults();
-    S.addEgg('egg-normal', 2);
-    S.addEgg('egg-rare', 1);
-    const put = S.putEgg(S.eggList().find(e => e.kind === 'rare').uid);
+    S.addEgg('egg-special', 2);
+    S.addEgg('egg-mythic', 1);
+    const put = S.putEgg(S.eggList().find(e => e.kind === 'mythic').uid);
     ok(!!put, '부화장치에 알 투입');
     eq(S.eggCount(), 2, '대기 중 알 2개 (부화 중 1개 제외)');
-    eq(S.eggCount('rare'), 0, '부화 중인 레어 알은 대기 목록에 없음');
-    eq(S.sellEggs('rare', 1).ok, false, '부화 중인 알은 판매 불가');
-    ok(S.sellEggs('normal', 1).ok, '대기 중 알 판매');
+    eq(S.eggCount('mythic'), 0, '부화 중인 신화의 알은 대기 목록에 없음');
+    eq(S.sellEggs('mythic', 1).ok, false, '부화 중인 알은 판매 불가');
+    ok(S.sellEggs('special', 1).ok, '대기 중 알 판매');
     eq(S.hatchery().list.length, 1, '부화 중 알은 그대로');
 
     /* ==================================================================
@@ -2076,10 +2080,10 @@
     const old4 = S.defaults();
     old4.flags.started = true;
     old4.trainer = { name: '승욱', coins: 4321, level: 7, exp: 0, wins: 0 };
-    old4.partner = S.creature(25, { level: 33, iv: [20, 20, 20, 20, 20, 20] });
+    old4.partner = S.creature(25, { level: 33, iv: [20, 20, 20, 20, 20, 20], shiny: false });
     old4.partner.shiny = true;
     old4.partner.acc = 'crown';
-    old4.box = [S.creature(6, { level: 41 })];
+    old4.box = [S.creature(6, { level: 41, shiny: false })];
     old4.accs = ['crown', 'crown'];
     old4.ui = { boxSort: 'power', boxView: 'grid' };
     old4.hatch = { slots: 3, list: [] };
@@ -2215,7 +2219,9 @@
     S.s.trainer.coins = 100;
     S.s.bag = { 'poke-ball': 10, 'exp-candy-s': 4 };
     eq(S.sellPriceOf('poke-ball'), 6, '몬스터볼 판매가 6 (10차 1/10)');
-    ok(S.sellPriceOf('egg-normal') > 0, '알도 코인으로 판매 가능 (7차 패치)', S.sellPriceOf('egg-normal'));
+    ok(S.sellPriceOf('egg-special') > 0, '알도 코인으로 판매 가능 (7차 패치)', S.sellPriceOf('egg-special'));
+    eq(S.sellPriceOf('egg-normal'), 0, '일반 알은 판매 목록에서 제거');
+    eq(S.sellPriceOf('egg-rare'), 0, '레어 알은 판매 목록에서 제거');
     const sell = S.sellItem('poke-ball', 4);
     ok(sell.ok, '몬스터볼 4개 판매');
     eq(sell.total, 24, '24코인 획득');
@@ -2255,7 +2261,7 @@
     /* 경험치사탕 상한 계산 */
     const expMon = S.creature(1, { level: 5 });
     const maxS = S.maxUsefulQty(expMon, 'exp-candy-s');
-    ok(maxS > 10 && maxS < 5000, '경험치사탕 최대 수량 합리적', maxS);
+    ok(maxS > 10 && maxS < 20000, '경험치사탕 최대 수량 합리적', maxS);
     const expBefore = expMon.lv;
     const expFeed = S.useLevelItemMany(expMon, 'exp-candy-s', 3);
     ok(expFeed.ok && expFeed.lv >= expBefore, '경험치사탕 3개');
@@ -2266,19 +2272,19 @@
     S.reset(); S.s = S.defaults();
     S.s.trainer.coins = 30000;
     S.s.hatch = { slots: 2, list: [] };
-    S.addEgg('egg-normal');
-    const rareEgg = S.addEgg('egg-rare');
+    S.addEgg('egg-special', 2);
+    S.addEgg('egg-mythic');
     const specEgg = S.addEgg('egg-special');
-    ok(!!rareEgg && !!specEgg, '알 획득');
+    ok(!!specEgg, '알 획득');
     const eggOrder = S.eggList().map(e => e.kind);
-    ok(eggOrder.indexOf('special') >= 0 && eggOrder.indexOf('rare') >= 0, '알 보관함 구성');
-    S.putEgg(S.eggList().find(e => e.kind === 'normal').uid);
-    S.hatchery().list[0].start = Date.now() - 900000;
+    ok(eggOrder.indexOf('special') >= 0 && eggOrder.indexOf('mythic') >= 0, '알 보관함 구성');
+    S.putEgg(S.eggList().find(e => e.kind === 'special').uid);
+    S.hatchery().list[0].start = Date.now() - 3600000;
     eq(S.hatchReadyCount(), 1, '1개 부화 준비');
     const auto1 = S.autoFillHatchery();
     eq(auto1.length, 1, '빈 칸 1개 자동 투입');
-    eq(auto1[0].kind, 'special', '가장 높은 등급(스페셜) 알이 먼저 들어감');
-    /* 3칸으로 늘리고 둘 다 바로 부화 → 모두 부화하기 */
+    eq(auto1[0].kind, 'mythic', '가장 높은 등급(신화) 알이 먼저 들어감');
+    /* 3칸으로 늘리고 모두 부화 → 모두 부화하기 */
     S.s.hatch.slots = 3;
     S.autoFillHatchery();
     eq(S.hatchery().list.length, 3, '3칸 모두 채워짐');
@@ -2286,18 +2292,16 @@
     S.reset(); // (부화 시 생성되는 개체 수를 세기 위해 박스 비우기)
     S.s = S.defaults();
     S.s.hatch = { slots: 3, list: [] };
+    S.addEgg('egg-special', 3);
     S.addEgg('egg-mythic');
-    S.addEgg('egg-normal');
-    S.addEgg('egg-rare');
-    S.addEgg('egg-special');
     S.s.hatch.list = [];
-    ['normal', 'rare', 'special'].forEach((k) => {
+    ['special', 'special', 'special'].forEach((k) => {
       const egg = S.eggList().find(e => e.kind === k);
       S.putEgg(egg.uid);
     });
     S.hatchery().list.forEach(e => { e.start = Date.now() - 9000000; });
     const slotKinds = S.hatchery().list.map(e => e.kind).sort().join(',');
-    eq(slotKinds, 'normal,rare,special', '3칸 구성');
+    eq(slotKinds, 'special,special,special', '3칸 구성');
     const boxBefore = S.allCreatures().length;
     const hAll = S.hatchAll({ at: Date.now() });
     ok(hAll.ok, '모두 부화하기 성공');
@@ -2323,13 +2327,14 @@
     ok(GA.RARITY_RATE.TSSR > 0 && GA.RARITY_RATE.TSSR < 0.001, 'TSSR 0.1% 미만 극악', GA.RARITY_RATE.TSSR);
     const rt6 = GA.rates();
     ok(!!rt6.TSSR && rt6.TSSR.length >= 2, 'TSSR 풀 2종 이상', rt6.TSSR.map(x => x.id).join(','));
-    ok(rt6.TSSR.some(x => x.id === 'master-ball' && x.kind === 'item'), 'TSSR 에 마스터볼');
+    ok(rt6.TSSR.some(x => x.id === 'tssr-crown' && x.kind === 'item'), 'TSSR 에 대단한 특훈 왕관');
+    ok(!rt6.TSSR.some(x => x.id === 'master-ball'), 'TSSR 에서 마스터볼 제거');
     ok(rt6.TSSR.some(x => x.id === 'egg-mythic' && x.kind === 'egg'), 'TSSR 에 신화의 알');
     const tssrSum = rt6.TSSR.reduce((a, x) => a + x.pct, 0);
     ok(Math.abs(tssrSum - GA.RARITY_RATE.TSSR * 100) < 0.02, 'TSSR 확률 합 일치', tssrSum.toFixed(3));
-    const mb = rt6.TSSR.find(x => x.id === 'master-ball');
+    const mb = rt6.TSSR.find(x => x.id === 'tssr-crown');
     const my = rt6.TSSR.find(x => x.id === 'egg-mythic');
-    ok(my.pct > mb.pct, '신화의 알이 마스터볼보다 조금 높은 확률', my.pct + ' > ' + mb.pct);
+    ok(my.pct > mb.pct, '신화의 알이 특훈 왕관보다 조금 높은 확률', my.pct + ' > ' + mb.pct);
     ok(!rt6.SSR.some(x => x.id === 'master-ball'), 'SSR 에서 마스터볼 제외');
     /* 천장은 SSR 확정 — TSSR 은 절대 나오지 않는다 */
     let forcedOk = true, forcedTssr = 0;
@@ -2387,7 +2392,8 @@
     ok(GC.attendReward(10, 7).items.some(p => p[0] === 'great-ball'), '7일차 볼 보상(주간 마일스톤) 유지');
     ok(GC.attendReward(10, 14).items.some(p => p[0] === 'hyper-ball'), '14일차 볼 보상(주간 마일스톤) 유지');
     const last = GC.attendReward(10, 28);
-    ok(last.items.some(p => p[0] === 'master-ball') && last.creature > 0, '28일차 보상 유지');
+    ok(last.items.some(p => p[0] === 'tssr-crown') && last.creature > 0, '28일차 보상 유지');
+    ok(!last.items.some(p => p[0] === 'master-ball'), '28일차 마스터볼 제거');
 
     /* ---------------- 6차 · 전설 · 환상 구분 ---------------- */
     group('6차 · 전설 · 환상');
@@ -2740,15 +2746,16 @@
     group('7차 · 콜로세움 TSSR');
     const ccfg = GD.COLOSSEUM;
     ok(ccfg.tssrDrop >= 0.015 && ccfg.tssrDrop <= 0.02, 'TSSR 드롭 확률 1.5~2%', ccfg.tssrDrop);
-    ok(Array.isArray(ccfg.TSSR_ITEMS) && ccfg.TSSR_ITEMS.indexOf('master-ball') >= 0 && ccfg.TSSR_ITEMS.indexOf('egg-mythic') >= 0,
-      'TSSR 아이템 = 마스터볼 · 신화의 알', (ccfg.TSSR_ITEMS || []).join(','));
+    ok(Array.isArray(ccfg.TSSR_ITEMS) && ccfg.TSSR_ITEMS.indexOf('egg-mythic') >= 0 && ccfg.TSSR_ITEMS.indexOf('tssr-crown') >= 0,
+      'TSSR 아이템 = 신화의 알 · 특훈 왕관 · 이로치 캡슐', (ccfg.TSSR_ITEMS || []).join(','));
+    ok(ccfg.TSSR_ITEMS.indexOf('master-ball') < 0, '콜로세움 TSSR 풀에 마스터볼 없음');
     const gachaTssr = (global.Gacha && global.Gacha.POOL_ITEMS || []).filter(x => x.rarity === 'TSSR').map(x => x.id).sort();
-    eq(ccfg.TSSR_ITEMS.slice().sort().join(','), gachaTssr.join(','), '가챠 TSSR 풀과 일치 (4종)');
+    eq(ccfg.TSSR_ITEMS.slice().sort().join(','), gachaTssr.join(','), '가챠 TSSR 풀과 일치 (3종)');
     ok(S.colosseumTssr(() => 0.5) === null, '확률 밖이면 드롭 없음');
     ok(S.colosseumTssr(() => 0.0001) !== null, '확률 안이면 TSSR 1종 드롭');
     const tssrPick = S.colosseumTssr(() => 0);
-    eq(tssrPick, 'master-ball', '확률 안 · 가장 앞 TSSR 아이템');
-    ok(typeof Data.itemName('master-ball') === 'string' && Data.itemName('master-ball').length > 0, '마스터볼 이름');
+    eq(tssrPick, 'egg-mythic', '확률 안 · 가장 앞 TSSR 아이템');
+    ok(typeof Data.itemName('egg-mythic') === 'string' && Data.itemName('egg-mythic').length > 0, '신화의 알 이름');
     const mythName = global.Gacha && global.Gacha.entryName ? global.Gacha.entryName({ kind: 'egg', id: 'egg-mythic' }) : '';
     ok(!!mythName, '신화의 알 이름', mythName);
     S.reset(); S.s = S.defaults();
@@ -2762,11 +2769,12 @@
     const TSSR_IDS = ['tssr-crown', 'tssr-charm-1h', 'tssr-charm-2h', 'tssr-charm-3h', 'tssr-shiny-capsule', 'tssr-enhance-core'];
     ok(TSSR_IDS.every(id => !!(GD.TSSR || {})[id]), 'TSSR 아이템 6종 정의 (기존 세이브 호환)');
     ok(TSSR_IDS.every(id => /[가-힣]/.test(Data.itemName(id))), '한국어 이름 표시', TSSR_IDS.map(id => Data.itemName(id)).join(' / '));
-    /* 9차 패치 — 새 획득 풀은 4종만 (부적·강화 코어는 기존 세이브에서만 사용) */
-    const TSSR_POOL_9 = ['master-ball', 'egg-mythic', 'tssr-crown', 'tssr-shiny-capsule'];
+    /* 18차 패치 — 새 획득 풀은 3종만 (부적·강화 코어는 기존 세이브에서만 사용) */
+    const TSSR_POOL_9 = ['egg-mythic', 'tssr-crown', 'tssr-shiny-capsule'];
     const gTssr = (global.Gacha.POOL_ITEMS || []).filter(x => x.rarity === 'TSSR').map(x => x.id);
-    ok(TSSR_POOL_9.every(id => gTssr.indexOf(id) >= 0), '가챠 TSSR 풀에 4종 포함', gTssr.length + '종');
-    eq(gTssr.length, 4, '가챠 TSSR 풀은 정확히 4종');
+    ok(TSSR_POOL_9.every(id => gTssr.indexOf(id) >= 0), '가챠 TSSR 풀에 3종 포함', gTssr.length + '종');
+    eq(gTssr.length, 3, '가챠 TSSR 풀은 정확히 3종');
+    ok(gTssr.indexOf('master-ball') < 0, '가챠 TSSR 풀에 마스터볼 없음');
     eq(global.Gacha.RARITY_RATE.TSSR, 0.0005, 'TSSR 확률은 그대로 0.05%');
     ok(global.Gacha.PITY > 0, '천장은 SSR 확정 (TSSR 제외)');
     /* 왕관 */
@@ -2804,12 +2812,12 @@
     const core1 = S.useEnhanceCore(coreMon.uid);
     ok(core1.ok && coreMon.enhance === 3, '코어 하나로 ★+3', coreMon.enhance);
     eq(core1.steps, 3, '3단계 상승');
-    coreMon.enhance = 8;
+    coreMon.enhance = 33;
     const core2 = S.useEnhanceCore(coreMon.uid);
-    ok(core2.ok && coreMon.enhance === 10, '★+8 → ★+10 (상한)');
+    ok(core2.ok && coreMon.enhance === 35, '★+33 → ★+35 (상한)');
     eq(core2.steps, 2, '남은 2단계만 상승');
     eq(S.itemCount('tssr-enhance-core'), 0, '코어 2개 모두 소모');
-    ok(!S.tssrUsable('tssr-enhance-core', coreMon).ok, '★+10 에서는 사용 불가');
+    ok(!S.tssrUsable('tssr-enhance-core', coreMon).ok, '★+35 에서는 사용 불가');
     /* 빛나는 부적 */
     S.reset(); S.s = S.defaults();
     S.addItem('tssr-charm-3h', 2);
@@ -2832,9 +2840,9 @@
     S._applySave(rawBuff);
     ok(S.shinyBuff().left > 0, '저장·복원 후 버프 유지', Math.round(S.shinyBuff().left / 60000) + '분');
     ok(S.s.buff && typeof S.s.buff === 'object', 'buff 필드 존재');
-    /* 메가 콜로세움 TSSR 드롭 풀도 4종 (9차 패치) */
-    eq(GD.COLOSSEUM.TSSR_ITEMS.length, 4, '콜로세움 드롭 풀 4종', GD.COLOSSEUM.TSSR_ITEMS.length + '종');
-    ok(TSSR_POOL_9.every(id => GD.COLOSSEUM.TSSR_ITEMS.indexOf(id) >= 0), '콜로세움 드롭 풀에 4종 포함');
+    /* 메가 콜로세움 TSSR 드롭 풀도 3종 (18차 패치) */
+    eq(GD.COLOSSEUM.TSSR_ITEMS.length, 3, '콜로세움 드롭 풀 3종', GD.COLOSSEUM.TSSR_ITEMS.length + '종');
+    ok(TSSR_POOL_9.every(id => GD.COLOSSEUM.TSSR_ITEMS.indexOf(id) >= 0), '콜로세움 드롭 풀에 3종 포함');
 
     /* ---------------- 7차 · 분기 진화 선택 ---------------- */
     group('7차 · 분기 진화');
@@ -3069,15 +3077,16 @@
 
     /* ---------------- 8차 · 알 판매가 1/5 ---------------- */
     group('8차 · 알 판매가');
-    const eggPrice = { normal: 60, rare: 180, special: 500, mythic: 1200 };
+    /* 18차 패치 — 일반·레어 알 제거. 남은 두 등급의 1/5 판매가를 확인한다. */
+    const eggPrice = { special: 500, mythic: 1200 };
     let eggPriceBad = [];
     Object.keys(eggPrice).forEach((k) => {
       const got = GD.sellPrice('egg-' + k);
       if (got !== eggPrice[k]) eggPriceBad.push(k + ':' + got);
     });
-    eq(eggPriceBad.length, 0, '알 판매가 = 기존(300/900/2500/6000)의 정확히 1/5', eggPriceBad.join(','));
-    eq(GD.sellPrice('egg-normal'), 60, '일반 알 60코인');
-    eq(GD.sellPrice('egg-rare'), 180, '레어 알 180코인');
+    eq(eggPriceBad.length, 0, '알 판매가 = 기존(2500/6000)의 정확히 1/5', eggPriceBad.join(','));
+    eq(GD.sellPrice('egg-normal'), 0, '일반 알 판매가 제거');
+    eq(GD.sellPrice('egg-rare'), 0, '레어 알 판매가 제거');
     eq(GD.sellPrice('egg-special'), 500, '스페셜 알 500코인');
     eq(GD.sellPrice('egg-mythic'), 1200, '신화의 알 1,200코인');
     Object.keys(eggPrice).forEach((k) => {
@@ -3087,15 +3096,15 @@
     /* 실제 판매 → 코인이 1/5 금액만큼만 들어온다 */
     S.reset(); S.s = S.defaults();
     S.s.flags.started = true;
-    S.s.partner = S.creature(25, { level: 20 });
+    S.s.partner = S.creature(25, { level: 20, shiny: false });
     S.s.eggs = [];
-    S.addEgg('egg-rare'); S.addEgg('egg-rare');
+    S.addEgg('egg-mythic'); S.addEgg('egg-mythic');
     const coinsBefore = S.s.trainer.coins;
-    const eggN0 = S.eggCount('rare');
-    const sellRes = S.sellEggs('rare', 2);
-    ok(sellRes.ok && sellRes.total === 360, '레어 알 2개 판매 = 360코인', sellRes.total);
-    eq(S.s.trainer.coins, coinsBefore + 360, '판매 코인 반영');
-    eq(S.eggCount('rare'), eggN0 - 2, '판매한 알만큼 감소');
+    const eggN0 = S.eggCount('mythic');
+    const sellRes = S.sellEggs('mythic', 2);
+    ok(sellRes.ok && sellRes.total === 2400, '신화의 알 2개 판매 = 2,400코인', sellRes.total);
+    eq(S.s.trainer.coins, coinsBefore + 2400, '판매 코인 반영');
+    eq(S.eggCount('mythic'), eggN0 - 2, '판매한 알만큼 감소');
 
     /* ==================================================================
        9차 패치
@@ -3210,10 +3219,11 @@
 
     /* ---------------- 9차 · TSSR 등급은 4종만 ---------------- */
     group('9차 · TSSR 4종');
-    const T4 = ['master-ball', 'egg-mythic', 'tssr-crown', 'tssr-shiny-capsule'];
+    const T4 = ['egg-mythic', 'tssr-crown', 'tssr-shiny-capsule'];
     const poolTssr = (global.Gacha.POOL_ITEMS || []).filter(x => x.rarity === 'TSSR').map(x => x.id).sort();
-    eq(poolTssr.join(','), T4.slice().sort().join(','), '가챠 TSSR 풀 = 마스터볼·특훈 왕관·신화의 알·이로치 캡슐', poolTssr.join(','));
-    eq(GD.COLOSSEUM.TSSR_ITEMS.slice().sort().join(','), T4.slice().sort().join(','), '콜로세움 TSSR 드롭도 같은 4종');
+    eq(poolTssr.join(','), T4.slice().sort().join(','), '가챠 TSSR 풀 = 특훈 왕관·신화의 알·이로치 캡슐 (18차 3종)', poolTssr.join(','));
+    eq(GD.COLOSSEUM.TSSR_ITEMS.slice().sort().join(','), T4.slice().sort().join(','), '콜로세움 TSSR 드롭도 같은 3종');
+    ok(poolTssr.indexOf('master-ball') < 0 && GD.COLOSSEUM.TSSR_ITEMS.indexOf('master-ball') < 0, '마스터볼은 TSSR 풀에서 제거');
     ['tssr-charm-1h', 'tssr-charm-2h', 'tssr-charm-3h', 'tssr-enhance-core'].forEach((id) => {
       ok(poolTssr.indexOf(id) < 0, 'TSSR 풀에서 제외: ' + id);
       ok(GD.COLOSSEUM.TSSR_ITEMS.indexOf(id) < 0, '콜로세움 드롭에서 제외: ' + id);
@@ -3252,7 +3262,7 @@
     eq(GC.ENHANCE.cost(0).candy, 8, '1단계 사탕 8');
     eq(GC.ENHANCE.cost(0).stardust, 250, '1단계 별의모래 250');
     eq(GC.ENHANCE.cost(9).coins, 131000, '마지막 단계 코인 131,000');
-    const t10 = GC.ENHANCE.total();
+    const t10 = GC.ENHANCE.total(10);
     eq(t10.coins, 500000, '0→10 총 코인 500,000');
     eq(t10.candy, 500, '0→10 총 사탕 500');
     eq(t10.stardust, 10000, '0→10 총 별의모래 10,000');
@@ -3273,7 +3283,7 @@
 
     group('10차 · 아이템 판매가 1/10');
     const tenth = { 'poke-ball': 6, 'great-ball': 18, 'hyper-ball': 40, 'premier-ball': 30,
-      'master-ball': 400, 'oran-berry': 4, 'sitrus-berry': 11, 'rare-candy': 90,
+      'oran-berry': 4, 'sitrus-berry': 11, 'rare-candy': 90,
       'exp-candy-s': 15, 'exp-candy-m': 45, 'exp-candy-l': 120, 'poke-candy': 3, 'stardust': 1,
       'link-cable': 90, 'evo-candy': 130 };
     let sellBad = [];
@@ -3281,13 +3291,16 @@
       if (GD.sellPrice(id) !== tenth[id]) sellBad.push(id + ':' + GD.sellPrice(id));
     });
     eq(sellBad.length, 0, '가방 아이템 판매가 = 기존의 1/10', sellBad.join(','));
+    eq(GD.sellPrice('master-ball'), 0, '마스터볼은 판매 목록에서 제거');
     eq(GD.sellPrice('fire-stone'), 60, '진화의돌 판매가 60');
     eq(GD.sellPrice('dusk-stone'), 60, '진화의돌(폴백) 판매가 60');
-    ['normal', 'rare', 'special', 'mythic'].forEach((k) => {
+    ['special', 'mythic'].forEach((k) => {
       const v = GD.sellPrice('egg-' + k);
-      if (v !== { normal: 60, rare: 180, special: 500, mythic: 1200 }[k]) sellBad.push('egg-' + k + ':' + v);
+      if (v !== { special: 500, mythic: 1200 }[k]) sellBad.push('egg-' + k + ':' + v);
     });
-    eq(sellBad.length, 0, '알 판매가는 8차 1/5 값 그대로 (10차 제외)', sellBad.join(','));
+    eq(sellBad.length, 0, '남은 알 판매가는 8차 1/5 값 그대로 (10차 제외)', sellBad.join(','));
+    eq(GD.sellPrice('egg-normal'), 0, '일반 알 판매가 제거');
+    eq(GD.sellPrice('egg-rare'), 0, '레어 알 판매가 제거');
     /* 구매가는 그대로 */
     eq(GD.shopPrice('great-ball'), 350, '슈퍼볼 구매가 350 유지');
     eq(GD.shopPrice('rare-candy'), 1500, '이상한사탕 구매가 1,500 유지');
@@ -3484,7 +3497,7 @@
     const COOPCFG = GD.COOP || {};
     eq(COOPCFG.dailyLimit, 3, '협동 레이드 하루 3회');
     ok(Math.abs(COOPCFG.tssrDrop - 0.10) < 1e-9, 'TSSR 드롭 확률 10%', COOPCFG.tssrDrop);
-    eq(COOPCFG.TSSR_ITEMS.length, 4, 'TSSR 드롭 풀 4종');
+    eq(COOPCFG.TSSR_ITEMS.length, 3, 'TSSR 드롭 풀 3종');
     const tssrMissing = COOPCFG.TSSR_ITEMS.filter((id) => {
       if (id.indexOf('egg-') === 0) {
         const eggs = (global.Gacha && global.Gacha.EGGS) || {};
@@ -3492,7 +3505,7 @@
       }
       return !((GD.TSSR && GD.TSSR[id]) || (GD.BALLS && GD.BALLS[id]));
     });
-    eq(tssrMissing.length, 0, 'TSSR 4종 ID 가 data.js/gacha.js 에 모두 존재', tssrMissing.join(','));
+    eq(tssrMissing.length, 0, 'TSSR 3종 ID 가 data.js/gacha.js 에 모두 존재', tssrMissing.join(','));
     eq(S.coopExp(1), 420, '1성 클리어 경험치 420');
     eq(S.coopExp(3), 980, '3성 클리어 경험치 980');
     eq(S.coopExp(5), 2600, '5성 클리어 경험치 2600');
@@ -3509,7 +3522,7 @@
     }
     const dropRate = tssrDrops / 4000;
     ok(dropRate > 0.085 && dropRate < 0.115, '4,000회 시뮬레이션 드롭률 ≈ 10%', (dropRate * 100).toFixed(1) + '%');
-    eq(Object.keys(tssrSeen).length, 4, '4,000회에서 TSSR 4종이 모두 나옴');
+    eq(Object.keys(tssrSeen).length, 3, '4,000회에서 TSSR 3종이 모두 나옴');
     note('TSSR 드롭: ' + JSON.stringify(tssrSeen));
 
     group('11차 · 협동 포획 S~SSS 보장');
@@ -3632,11 +3645,10 @@
       return { cp: Math.round(sum / n), lv: Math.round(lv / n) };
     };
     const mythCp = avgCpOf('mythic', 20);
-    const rareCp = avgCpOf('rare', 20);
     const specialCp = avgCpOf('special', 20);
-    ok(mythCp.cp > rareCp.cp * 1.6 && mythCp.cp > specialCp.cp * 1.3,
-       '신화의 알 부화 CP가 레어·스페셜 알을 크게 앞선다',
-       `신화 ${mythCp.cp} > 스페셜 ${specialCp.cp} > 레어 ${rareCp.cp}`);
+    ok(mythCp.cp > specialCp.cp * 1.3,
+       '신화의 알 부화 CP가 스페셜 알을 크게 앞선다',
+       `신화 ${mythCp.cp} > 스페셜 ${specialCp.cp}`);
     ok(mythCp.lv >= 55 && specialCp.lv < 55, '부화 레벨도 신화알만 높다', `${mythCp.lv} vs ${specialCp.lv}`);
 
     /* ==================================================================
@@ -3646,7 +3658,7 @@
     {   /* 블록으로 감싸 앞 그룹의 변수 이름과 겹치지 않게 한다 */
     group('12차 · 강화 총액 50만');
     S.reset(); S.s = S.defaults();
-    const enTot = GC.ENHANCE.total();
+    const enTot = GC.ENHANCE.total(10);
     eq(enTot.coins, 500000, '0→10단계 코인 총합 500,000');
     eq(enTot.candy, 500, '0→10단계 사탕 총합 500');
     eq(enTot.stardust, 10000, '0→10단계 별의모래 총합 10,000');
@@ -3654,7 +3666,7 @@
     eq(GC.ENHANCE.cost(9).coins, 131000, '마지막 단계(9→10) 코인 131,000');
     let mono = true, ints = true, stepSum = { coins: 0, candy: 0, stardust: 0 };
     let prev = null, per = [];
-    for (let n = 0; n < GC.ENHANCE.MAX; n++) {
+    for (let n = 0; n < 10; n++) {
       const c = GC.ENHANCE.cost(n);
       per.push(c.coins);
       if (prev && !(c.coins > prev.coins && c.candy > prev.candy && c.stardust > prev.stardust)) mono = false;
@@ -3664,7 +3676,7 @@
       });
       prev = c;
     }
-    ok(mono, '단계가 오를수록 코인·사탕·별의모래가 모두 늘어난다');
+    ok(mono, '0~9단계는 오를수록 코인·사탕·별의모래가 모두 늘어난다');
     ok(ints, '모든 단계 비용이 정수');
     eq(stepSum.coins, 500000, '단계별 코인을 다 더하면 500,000');
     eq(stepSum.candy, 500, '단계별 사탕을 다 더하면 500');
@@ -3672,8 +3684,22 @@
     ok(per[0] < per[9] && per[9] / per[0] > 20, '1단계는 가볍고 마지막 단계가 훨씬 무겁다', `${per[0]} → ${per[9]}`);
     eq(GC.ENHANCE.mul(10), 1.4, '★10 = 능력치 1.40배');
     eq(GC.ENHANCE.mul(0), 1, '★0 = 1.00배');
+    /* 18차 — 10→35 구간은 같은 포켓몬 재료 + 구간별 사탕·별의모래 */
+    const t35 = GC.ENHANCE.total();
+    eq(t35.coins, 500000, '0→35단계 코인 총합 500,000 (10단계 이후 코인 0)');
+    eq(t35.candy, 18000, '0→35단계 사탕 총합 18,000');
+    eq(t35.stardust, 360000, '0→35단계 별의모래 총합 360,000');
+    eq(t35.mons, 130, '10→35단계 같은 포켓몬 130마리');
+    const tierExpect = { 10: { mons: 1, candy: 0, stardust: 0 }, 15: { mons: 3, candy: 500, stardust: 10000 },
+      20: { mons: 5, candy: 750, stardust: 15000 }, 25: { mons: 7, candy: 1000, stardust: 20000 }, 30: { mons: 10, candy: 1250, stardust: 25000 } };
+    Object.keys(tierExpect).forEach((k) => {
+      const c = GC.ENHANCE.cost(Number(k));
+      const e = tierExpect[k];
+      ok(c.mons === e.mons && c.candy === e.candy && c.stardust === e.stardust && c.coins === 0,
+        `★${k}→${Number(k) + 1} 재료 = 같은 종 ${e.mons}마리 · 사탕 ${e.candy} · 모래 ${e.stardust}`, JSON.stringify(c));
+    });
     /* 실제 강화 — 재료가 모자라면 거부, 다 있으면 10단계까지 */
-    const rich = S.creature(25, { level: 50, iv: [20, 20, 20, 20, 20, 20] });
+    const rich = S.creature(25, { level: 50, iv: [20, 20, 20, 20, 20, 20], shiny: false });
     S.s.box = [rich];
     S.s.trainer.coins = 1000; S.s.bag['poke-candy'] = 0; S.s.bag['stardust'] = 0;
     const poorTry = S.enhanceMany(rich, 1);
@@ -3716,7 +3742,8 @@
     ok(a7.items.some(x => x[0] === 'great-ball') && a7.items.some(x => x[0] === 'poke-candy'), '7일 마일스톤에 슈퍼볼·사탕');
     ok(a28.coins >= 34000, '28일 완주 코인 34,000 이상', a28.coins);
     eq(a28.tickets + a7.tickets, 1, '28일에는 티켓을 또 주지 않는다(가챠 티켓은 마일스톤만)');
-    ok(a28.items.some(x => x[0] === 'master-ball'), '28일 완주 마스터볼');
+    ok(a28.items.some(x => x[0] === 'tssr-crown'), '28일 완주 대단한 특훈 왕관');
+    ok(!a28.items.some(x => x[0] === 'master-ball'), '28일 완주 마스터볼 제거');
     ok(a28.items.some(x => x[0] === 'exp-candy-l') && a28.items.some(x => x[0] === 'stardust'), '28일 완주 경험치사탕 L·별의모래');
     ok(!!a28.creature, '28일 완주 이달의 전설');
     /* 실제 수령도 같은 값 — 출석하면 코인이 그만큼 늘어난다 */
@@ -3828,9 +3855,9 @@
     eq(GameData.PVP.minTeam, 1, '최소 1마리');
     eq(GameData.PVP.level, 100, '배틀 Lv.100 고정');
     eq(GameData.PVP.enhance, 10, '배틀 ★10강화 고정');
-    eq(GameData.PVP.TSSR_ITEMS.length, 4, 'TSSR 4종');
-    const TSSR4 = ['master-ball', 'egg-mythic', 'tssr-crown', 'tssr-shiny-capsule'];
-    ok(TSSR4.every(x => GameData.PVP.TSSR_ITEMS.indexOf(x) >= 0), '마스터볼·신화의 알·왕관·이로치 캡슐');
+    eq(GameData.PVP.TSSR_ITEMS.length, 3, 'TSSR 3종');
+    const TSSR4 = ['egg-mythic', 'tssr-crown', 'tssr-shiny-capsule'];
+    ok(TSSR4.every(x => GameData.PVP.TSSR_ITEMS.indexOf(x) >= 0), '신화의 알·왕관·이로치 캡슐');
     /* 승리 — 1,000코인 + (1% 당첨 시) TSSR, 그 외 보상 없음 */
     S.s.trainer.coins = 10000;
     S.s.trainer.exp = 0; S.s.bag['poke-candy'] = 3; S.s.bag['stardust'] = 100;
@@ -3852,13 +3879,13 @@
     eq(S.s.trainer.coins, 12000, '패자 코인도 1,000 늘어난다');
     eq(S.s.pvp.wins, 1, '패배는 승리로 세지 않는다');
     eq(S.s.pvp.battles, 2, '대전 횟수는 늘어난다');
-    /* 1% 당첨 — TSSR 4종 중 1개가 실제로 지급된다 */
-    const beforeItems = JSON.stringify(S.s.bag);
+    /* 1% 당첨 — TSSR 3종 중 1개가 실제로 지급된다 */
+    const beforeItems = JSON.stringify(S.s.bag) + '|' + S.eggCount();
     const pvpTssr = S.pvpReward('pvp-tssr-3', true, () => 0.001);
     eq(pvpTssr.ok, true, 'TSSR 당첨 시에도 보상 지급');
-    eq(TSSR4.indexOf(pvpTssr.tssr) >= 0, true, 'TSSR 4종 중 1개가 나온다');
+    eq(TSSR4.indexOf(pvpTssr.tssr) >= 0, true, 'TSSR 3종 중 1개가 나온다');
     ok(!!pvpTssr.tssrName, 'TSSR 아이템 이름 표시', pvpTssr.tssrName);
-    eq(JSON.stringify(S.s.bag) !== beforeItems, true, 'TSSR 아이템이 실제로 가방/알 보관함에 들어간다');
+    eq(JSON.stringify(S.s.bag) + '|' + S.eggCount() !== beforeItems, true, 'TSSR 아이템이 실제로 가방/알 보관함에 들어간다');
     /* 1% 경계 — rnd 0.0099 는 당첨, 0.0101 은 미당첨 */
     eq(!!S.pvpReward('pvp-edge-a', true, () => 0.0099).tssr, true, '0.99% 이하는 당첨');
     eq(!!S.pvpReward('pvp-edge-b', true, () => 0.0101).tssr, false, '1.01% 는 미당첨');
@@ -4179,8 +4206,8 @@
     eq(S.MAX_LV, 200, '최대 레벨 상수 200');
     eq(S.RARE_CANDY_LV_CAP, 100, '이상한사탕 상한 Lv.100');
     eq(S.expNext(100), Math.floor(10 * Math.pow(100, 1.6)) + 2000, 'Lv.100 요구 경험치 기존과 동일');
-    ok(S.expNext(101) > S.expNext(100) && S.expNext(101) < S.expNext(100) * 1.01, 'Lv.101 이어짐이 자연스럽다', S.expNext(101));
-    ok(S.expNext(199) < S.expNext(100) * 1.4, 'Lv.199 요구 경험치가 폭발하지 않는다', S.expNext(199));
+    ok(S.expNext(101) >= S.expNext(100) * 5 && S.expNext(101) < S.expNext(100) * 5.02, 'Lv.101 = Lv.100의 5배로 이어진다', S.expNext(101));
+    ok(S.expNext(199) < S.expNext(100) * 6.4, 'Lv.199 요구 경험치가 폭발하지 않는다', S.expNext(199));
     /* CP 계수 — Lv.100 개체는 예전 그대로, Lv.200 은 1.70 */
     const cp100 = S.creature(150, { level: 100, iv: [31, 31, 31, 31, 31, 31] });
     const cp200 = S.creature(150, { level: 200, iv: [31, 31, 31, 31, 31, 31] });
@@ -4243,19 +4270,149 @@
     ok(g17.every(g => g.reward.coins > 2900 && g.reward.exp > 2000), '보상 코인·경험치 상향', g17.map(g => g.reward.exp).join(','));
     ok(GD.GYMS.every(g => g.team.every(m => m.lv >= 1 && m.lv <= 200)), '모든 관장 레벨 1~200');
     ok(!GD.TRAINERS || GD.TRAINERS.length === 0, '연습 상대 데이터 제거');
-    /* 알 — 일반·레어 제거, 기존 세이브 호환 */
+    /* 알 — 18차 패치에서 일반·레어 알 등급 자체를 제거 */
     ok(!GA17.POOL_ITEMS.some(x => x.id === 'egg-normal' || x.id === 'egg-rare'), '가챠 풀에 일반·레어 알 없음');
-    ok(!!GA17.EGGS.normal && !!GA17.EGGS.rare, '기존 세이브용 알 정의는 유지');
+    ok(!GA17.EGGS.normal && !GA17.EGGS.rare, '일반·레어 알 정의 제거');
+    ok(!!GA17.EGGS.special && !!GA17.EGGS.mythic, '스페셜·신화의 알만 남음');
     ok(!/egg-normal|egg-rare/.test(JSON.stringify(GC.QUEST_REWARD)), '퀘스트 보상에 일반·레어 알 없음');
     ok(!/egg-normal|egg-rare/.test(JSON.stringify(GC.attendTable(11))), '출석 보상에 일반·레어 알 없음');
-    S.reset(); S.s = S.defaults();
-    const oldEgg = S.addEgg('egg-normal');
-    ok(!!oldEgg, '예전 세이브의 일반 알을 그대로 보관');
-    const putOld = S.putEgg(oldEgg.uid);
-    ok(putOld.ok && S.hatchery().list.length === 1, '일반 알을 부화장치에 넣을 수 있다');
-    S.hatchery().list[0].start = Date.now() - 86400000;
-    const hatchOld = S.collectEgg(S.hatchery().list[0].uid);
-    ok(hatchOld.ok && !!hatchOld.creature, '일반 알 부화 호환', hatchOld.msg || '');
+    ok(!/master-ball/.test(JSON.stringify(GC.CH_REWARD)), '챌린지 보상에 마스터볼 없음');
+    ok(!/master-ball/.test(JSON.stringify(GD.GYMS)), '체육관 보상에 마스터볼 없음');
+
+    /* ==================================================================
+       18차 패치 — v1.0.24
+         · 포획 Lv.100 상한 · 알/마스터볼 정리 · 5배 경험치/만렙 차단/1회 복원
+         · ★강화 +35 및 같은 포켓몬 재료
+       ================================================================== */
+    {
+      group('18차 · 포획 Lv.100 상한');
+      eq(S.CAPTURE_LV_CAP, 100, '포획 레벨 상한 100');
+      ['wild', 'raid', 'colosseum', 'challenge', 'coop'].forEach((origin) => {
+        const c = S.creature(150, { level: 240, origin: origin });
+        eq(c.lv, 100, origin + ' 포획은 Lv.100 상한', c.lv);
+      });
+      eq(S.creature(150, { level: 240, origin: 'raid', captureLevelCap: true }).lv, 100, 'captureLevelCap 플래그도 동작');
+      eq(S.creature(150, { level: 150, origin: 'egg' }).lv, 150, '알 부화 개체는 상한과 무관');
+      eq(S.creature(150, { level: 150, origin: 'starter' }).lv, 150, '스타팅/일반 생성은 그대로');
+      const lvMon = S.creature(150, { level: 100, origin: 'raid' });
+      S.addExp(lvMon, 1e9);
+      eq(lvMon.lv, 200, '포획한 Lv.100 개체도 키우면 Lv.200');
+      eq(S.MAX_LV, 200, '최대 레벨은 여전히 200');
+
+      group('18차 · 알·마스터볼 정리');
+      eq(GA.EGG_KINDS.join(','), 'special,mythic', '알 등급은 스페셜·신화 둘만');
+      ok(!GA.EGGS.normal && !GA.EGGS.rare, '일반·레어 알 정의 제거');
+      eq(S.addEgg('egg-normal'), null, '일반 알 획득 불가');
+      eq(S.addEgg('egg-rare'), null, '레어 알 획득 불가');
+      ok(!!S.addEgg('egg-special') && !!S.addEgg('egg-mythic'), '스페셜·신화 알은 획득 가능');
+      const pools18 = {
+        gacha: (GA.POOL_ITEMS || []).map(x => x.id),
+        colosseum: GD.COLOSSEUM.TSSR_ITEMS,
+        coop: GD.COOP.TSSR_ITEMS,
+        pvp: GD.PVP.TSSR_ITEMS
+      };
+      Object.keys(pools18).forEach((k) => {
+        ok(pools18[k].indexOf('master-ball') < 0, k + ' TSSR 풀에 마스터볼 없음');
+      });
+      ok(!/master-ball/.test(JSON.stringify(GC.attendTable(0))), '출석 보상에 마스터볼 없음');
+      ok(!/master-ball/.test(JSON.stringify(GC.QUEST_REWARD)), '퀘스트 보상에 마스터볼 없음');
+      ok(!/master-ball/.test(JSON.stringify(GC.CH_REWARD)), '챌린지 보상에 마스터볼 없음');
+      ok(!/master-ball/.test(JSON.stringify(GD.GYMS)), '체육관 보상에 마스터볼 없음');
+      eq(GD.sellPrice('master-ball'), 0, '마스터볼 판매가 제거');
+      ok(!!GD.BALLS['master-ball'] && GD.BALLS['master-ball'].mult === 255, '기존 세이브용 마스터볼 정의는 유지');
+      ok(GA.POOL_ITEMS.filter(x => x.rarity === 'TSSR').length === 3, 'TSSR 가챠 풀 3종');
+      ok(GA.POOL_ITEMS.filter(x => x.rarity === 'TSSR').every(x => ['egg-mythic', 'tssr-crown', 'tssr-shiny-capsule'].indexOf(x.id) >= 0), 'TSSR 3종 구성');
+
+      group('18차 · 세이브 1회 복원 · 알 승격');
+      S.reset();
+      const old18 = S.defaults();
+      old18.flags.started = true;
+      old18.partner = S.creature(25, { level: 150, shiny: false });
+      old18.partner.exp = 1234;
+      old18.box = [S.creature(6, { level: 200, shiny: false }), S.creature(7, { level: 90, shiny: false })];
+      old18.box[0].exp = 555;
+      old18.eggs = [{ uid: 'e18a', kind: 'normal', at: 1 }, { uid: 'e18b', kind: 'rare', at: 2 }];
+      old18.hatch = { slots: 1, list: [{ uid: 'h18a', kind: 'rare', start: 1, dur: 1200000, boost: 0 }] };
+      S._applySave(JSON.parse(JSON.stringify(old18)));
+      eq(S.s.partner.lv, 100, 'Lv.150 파트너 → Lv.100');
+      eq(S.s.partner.exp, 0, '파트너 경험치 0');
+      eq(S.s.box[0].lv, 100, 'Lv.200 박스 개체 → Lv.100');
+      eq(S.s.box[0].exp, 0, '박스 경험치 0');
+      eq(S.s.box[1].lv, 90, 'Lv.100 이하는 그대로');
+      eq(S.s._v1024_resetLv100, true, '1회성 플래그 기록');
+      eq(S.s.stats.lvReset24, 2, '복원한 개체 수 기록');
+      eq(S.s.eggs.map(e => e.kind).join(','), 'special,special', '보관 중 일반·레어 알 → 스페셜 알');
+      eq(S.s.hatch.list[0].kind, 'special', '부화장치의 레어 알 → 스페셜 알');
+      eq(S.s.hatch.list[0].dur, 60 * 60000, '승격된 알의 부화 시간 60분');
+      eq(S.s.stats.eggsUpgraded24, 3, '승격한 알 3개 기록');
+      /* 두 번째 로드에서는 다시 되돌리지 않는다 */
+      const save18 = JSON.parse(JSON.stringify(S.s));
+      save18.partner.lv = 180;
+      S._applySave(save18);
+      eq(S.s.partner.lv, 180, '플래그가 있으면 두 번 다시 복원하지 않음');
+
+      group('18차 · 5배 경험치 · 만렙 차단');
+      const e100 = Math.floor(10 * Math.pow(100, 1.6)) + 20 * 100;
+      eq(S.expNext(100), e100, 'Lv.100 요구 경험치는 기존과 동일');
+      eq(S.expNext(101), Math.floor(e100 * 5 * (1 + 0.0025 * 1)), 'Lv.101 = 5배 시작');
+      eq(S.expNext(150), Math.floor(e100 * 5 * (1 + 0.0025 * 50)), 'Lv.150 = 5배 곡선');
+      const capMon = S.creature(25, { level: 200, shiny: false });
+      capMon.exp = 99999;
+      const capRes = S.addExp(capMon, 5000);
+      eq(capMon.lv, 200, '만렙 유지');
+      eq(capMon.exp, 0, '만렙 경험치 0으로 정리');
+      eq(capRes.gained, 0, '만렙에서는 경험치를 받지 않음');
+      ok(capRes.capped, '만렙 차단 표시');
+      const almost = S.creature(25, { level: 199, shiny: false });
+      almost.exp = 0;
+      S.addExp(almost, S.expNext(199));
+      eq(almost.lv, 200, 'Lv.199 → Lv.200 도달');
+      eq(almost.exp, 0, '만렙 도달 순간 남은 경험치 0');
+
+      group('18차 · ★강화 +35 · 같은 포켓몬 재료');
+      eq(GC.ENHANCE.MAX, 35, '최대 35단계');
+      ok(Math.abs(GC.ENHANCE.mul(35) - 2.4) < 1e-9, '★35 = 능력치 2.40배', GC.ENHANCE.mul(35));
+      const t18 = GC.ENHANCE.total();
+      eq(t18.coins, 500000, '0→35 코인 500,000');
+      eq(t18.candy, 18000, '0→35 사탕 18,000');
+      eq(t18.stardust, 360000, '0→35 별의모래 360,000');
+      eq(t18.mons, 130, '0→35 같은 포켓몬 130마리');
+      /* 10→15 — 같은 종 1마리씩, 코인/사탕/모래 0 */
+      S.reset(); S.s = S.defaults();
+      S.s.trainer.coins = 2000000; S.s.bag = { 'poke-candy': 50000, 'stardust': 500000 };
+      const main18 = S.creature(25, { level: 80, shiny: false });
+      main18.enhance = 10;
+      S.s.partner = main18;
+      const fodderLv = [50, 5, 30, 60, 70].map(lv => S.creature(25, { level: lv, shiny: false }));
+      const keepPartner = S.creature(25, { level: 1, shiny: false });
+      const keepFav = S.creature(25, { level: 1, shiny: false }); keepFav.fav = true;
+      const keepShiny = S.creature(25, { level: 1, shiny: true });
+      const keepSSS = S.creature(25, { level: 1, iv: [31, 31, 31, 31, 31, 31], shiny: false });
+      const other = S.creature(6, { level: 1, shiny: false });
+      S.s.box = fodderLv.concat([keepFav, keepShiny, keepSSS, other]);
+      /* 파트너와 같은 종이 박스에 하나 더 있어도 파트너는 재료가 아니다 */
+      const st18 = S.enhanceState(main18);
+      eq(st18.cost.mons, 1, '10→11은 같은 종 1마리');
+      eq(st18.cost.coins + st18.cost.candy + st18.cost.stardust, 0, '10→15 구간은 코인/사탕/모래 0');
+      eq(st18.haveMons, 5, '보호 대상(즐겨찾기·이로치·SSS)과 다른 종 제외');
+      const r18 = S.enhanceMany(main18, 5);
+      ok(r18.ok && r18.done === 5 && main18.enhance === 15, '10→15 5단계 강화', main18.enhance);
+      eq(S.s.box.filter(c => c.id === 25 && c.uid !== main18.uid).map(c => c.lv).sort((a, b) => a - b).join(','), '1,1,1', '낮은 레벨 5마리가 재료로 소모됨');
+      ok(S.s.box.some(c => c.uid === keepFav.uid) && S.s.box.some(c => c.uid === keepShiny.uid) && S.s.box.some(c => c.uid === keepSSS.uid), '즐겨찾기·이로치·SSS 보존');
+      ok(S.s.box.some(c => c.uid === other.uid), '다른 종 보존');
+      /* 15→20 — 같은 종 3마리 + 사탕 500 + 별의모래 10,000 */
+      for (let i = 0; i < 3; i++) S.s.box.push(S.creature(25, { level: 10, shiny: false }));
+      const candyBefore18 = S.itemCount('poke-candy');
+      const dustBefore18 = S.itemCount('stardust');
+      const r15 = S.enhanceMany(main18, 1);
+      ok(r15.ok && main18.enhance === 16, '15→16 강화');
+      eq(candyBefore18 - S.itemCount('poke-candy'), 500, '15→20 구간 사탕 500');
+      eq(dustBefore18 - S.itemCount('stardust'), 10000, '15→20 구간 별의모래 10,000');
+      /* 재료가 모자라면 그 앞에서 멈춘다 */
+      S.s.box = S.s.box.filter(c => c.id !== 25);
+      const blocked18 = S.enhanceMany(main18, 1);
+      ok(!blocked18.ok && main18.enhance === 16, '같은 종 재료가 없으면 강화 불가');
+    }
 
     return R;
 

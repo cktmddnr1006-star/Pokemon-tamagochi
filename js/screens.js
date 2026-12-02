@@ -514,7 +514,7 @@
     //  (예전에는 포획 성공 시 chainStop() 으로 끝나, 절전 화면이 그 자리에 얼어붙은 것처럼 보였다)
     if (r.caught) {
       const ev = S().dayEff();
-      const c = S().creature(enc.species, { level: e.lv, origin: 'wild', shiny: !!e.shiny, shinyRate: S().shinyRate(1 / 64) });
+      const c = S().creature(enc.species, { level: Math.min(100, e.lv), origin: 'wild', shiny: !!e.shiny, shinyRate: S().shinyRate(1 / 64) });
       S().addCreature(c);
       S().caught(enc.species);
       inv.stats.catches = (inv.stats.catches || 0) + 1;
@@ -983,7 +983,7 @@
 
     const html = `<div class="sheet-grip"></div>
       <h3>${cfg.stars} ${boss.name} 레이드</h3>
-      <p class="sheet-sub">보스 Lv.${bossLv} · HP ×${cfg.hpMul} · 제한 ${cfg.turnLimit}턴 · 참가 ${cfg.party}마리</p>
+      <p class="sheet-sub">보스 <b id="rpBossLv">Lv.${bossLv}</b> · HP ×${cfg.hpMul} · 제한 ${cfg.turnLimit}턴 · 참가 ${cfg.party}마리</p>
       ${raidTypeGuideHtml(boss)}
       <div class="rp-head">
         <b>출전 포켓몬 선택</b>
@@ -1016,6 +1016,12 @@
       };
       const sync = () => {
         if (countEl) countEl.textContent = String(picked.length);
+        /* 고른 파티 중 최고 레벨 1마리를 기준으로 보스 레벨을 다시 보여 준다 */
+        const lvEl = root.querySelector('#rpBossLv');
+        if (lvEl) {
+          const sel = picked.map(uid => S().findCreature(uid)).filter(Boolean);
+          lvEl.textContent = 'Lv.' + S().raidBossLevel(tier, teamMaxLv(sel.length ? sel : auto.map(uid => S().findCreature(uid)).filter(Boolean)));
+        }
         if (autoBtn) {
           const on = isAutoPicked();
           autoBtn.textContent = on ? '선택 비우기' : '자동 편성';
@@ -1231,7 +1237,7 @@
           쉴드가 깨진 뒤에는 그 메가 친구가 쓰러져도 <b>나머지 파티로 이어서</b> 보스의 HP를 깎아 이길 수 있습니다.</p></div></div>
         <div class="rule"><span class="rl-ico">🎁</span><div><div class="rl-t">클리어 보상</div>
           <p>${p ? colRewardText(p) : ''}<br>
-          <b style="color:#ff9ab0">🌈 아주 낮은 확률(약 1.8%)</b>로 TSSR 아이템(<b>마스터볼</b> · <b>대단한 특훈 왕관</b> ·
+          <b style="color:#ff9ab0">🌈 아주 낮은 확률(약 1.8%)</b>로 TSSR 아이템(<b>대단한 특훈 왕관</b> ·
           <b>신화의 알</b> · <b>이로치 캡슐</b>)이 추가로 떨어집니다.
           포획 기회는 메가 콜로세움을 깰 때 한 번 열려요.</p></div></div>
         <div class="rule"><span class="rl-ico">🕛</span><div><div class="rl-t">초기화</div>
@@ -1337,7 +1343,7 @@
           /* 고개체 — 개체값 합계 S(132) 이상 보장 · 30%는 SSS(158) 목표 */
           const iv = S().ivAtLeast(Math.random() < 0.3 ? 158 : 132);
           const c = S().creature(p.boss, {
-            level: p.bossLv, iv: iv, origin: 'colosseum',
+            level: Math.min(100, p.bossLv), iv: iv, origin: 'colosseum',
             shinyRate: S().shinyRate(1 / 20)
           });
           S().addCreature(c);
@@ -1392,7 +1398,7 @@
     S().colosseumClear();
     S().questAdd('battleWin', 1);
     eggBoostOnWin();
-    /* 7차 패치 — 낮은 확률 TSSR 아이템 추가 드롭 (마스터볼 · 신화의 알) */
+    /* 7차 패치 — 낮은 확률 TSSR 아이템 추가 드롭 (18차: 신화의 알 · 특훈 왕관 · 이로치 캡슐) */
     const tssr = S().colosseumTssr();
     if (tssr) {
       if (tssr.indexOf('egg-') === 0) S().addEgg(tssr, 1);
@@ -1603,6 +1609,12 @@
       };
       const sync = () => {
         if (countEl) countEl.textContent = String(picked.length);
+        /* 고른 파티 중 최고 레벨 1마리를 기준으로 보스 레벨을 다시 보여 준다 */
+        const lvEl = root.querySelector('#rpBossLv');
+        if (lvEl) {
+          const sel = picked.map(uid => S().findCreature(uid)).filter(Boolean);
+          lvEl.textContent = 'Lv.' + S().raidBossLevel(tier, teamMaxLv(sel.length ? sel : auto.map(uid => S().findCreature(uid)).filter(Boolean)));
+        }
         if (autoBtn) {
           const on = isAutoPicked();
           autoBtn.textContent = on ? '선택 비우기' : '자동 편성';
@@ -1865,7 +1877,7 @@
         await view.catchWin();
         const tierCfg = ctx.cfg || {};
         const c = S().creature(ctx.species, {
-          level: ctx.capLevel || S().raidBossLevel(ctx.tier, S().s.partner ? S().s.partner.lv : 30),
+          level: Math.min(100, ctx.capLevel || S().raidBossLevel(ctx.tier, S().s.partner ? S().s.partner.lv : 30)),
           origin: ctx.origin || 'raid',
           ivFloor: ctx.ivFloor === undefined ? tierCfg.ivFloor : ctx.ivFloor,
           shinyRate: S().shinyRate(ctx.shinyRate === undefined ? tierCfg.shinyRate : ctx.shinyRate)
@@ -3023,22 +3035,22 @@
         ${enh ? `<div class="stat-row" style="grid-template-columns:38px 1fr 34px"><span class="s-name" style="color:#ffe7a3">강화</span><div style="font-size:10px;color:#ffd76a;font-weight:800">★${enh}단계 · 모든 능력치 +${enh * 4}%</div><span class="s-val" style="color:#ffe7a3">+${cpEnh}</span></div>` : ''}
       </div>
 
-      <h4 style="margin:14px 0 6px;font-size:13px">★ 강화 ${enh ? `<span class="enh-badge lg">★+${enh}</span>` : ''} <span style="font-size:10px;color:var(--ink-mute);font-weight:700">단계당 +4% · 최대 +40%</span></h4>
+      <h4 style="margin:14px 0 6px;font-size:13px">★ 강화 ${enh ? `<span class="enh-badge lg">★+${enh}</span>` : ''} <span style="font-size:10px;color:var(--ink-mute);font-weight:700">단계당 +4% · 최대 +140%</span></h4>
       <div class="enh-box" id="enhBox">
-        <div class="enh-pips">${Array.from({ length: 10 }, (_, i) => `<i class="${i < enh ? 'on' : ''}"></i>`).join('')}</div>
-        <div class="enh-row"><span>현재</span><b>${enh} / 10 단계 · 능력치 +${enh * 4}%</b></div>
-        ${enh < 10 ? `
+        <div class="enh-pips">${Array.from({ length: 35 }, (_, i) => `<i class="${i < enh ? 'on' : ''}"></i>`).join('')}</div>
+        <div class="enh-row"><span>현재</span><b>${enh} / 35 단계 · 능력치 +${enh * 4}%</b></div>
+        ${enh < 35 ? `
         <div class="enh-qty" id="enhQty" role="group" aria-label="한 번에 올릴 단계">
           <button type="button" data-enh="1" class="on">＋1</button>
           <button type="button" data-enh="3">＋3</button>
           <button type="button" data-enh="5">＋5</button>
-          <button type="button" data-enh="max">최대 (${10 - enh})</button>
+          <button type="button" data-enh="max">최대 (${35 - enh})</button>
         </div>
         <div class="enh-row"><span>예상</span><b id="enhSum">★+${enh + 1} · 능력치 +${(enh + 1) * 4}%</b></div>
-        <div class="enh-row"><span>비용</span><b class="enh-cost" id="enhCost">${coin()} ${es.cost.coins} · 🍬 ${es.cost.candy} · ✨ ${es.cost.stardust}</b></div>
-        <div class="enh-row"><span>보유</span><span style="font-size:10.5px;color:${es.ok ? '#7dffb0' : 'var(--ink-mute)'}">${coin()} ${es.have.coins} · 🍬 ${es.have.candy} · ✨ ${es.have.stardust}</span></div>
+        <div class="enh-row"><span>비용</span><b class="enh-cost" id="enhCost">${coin()} ${es.cost.coins} · 🍬 ${es.cost.candy} · ✨ ${es.cost.stardust}${es.cost.mons ? ` · 🐾 같은 종 ${es.cost.mons}마리` : ''}</b></div>
+        <div class="enh-row"><span>보유</span><span style="font-size:10.5px;color:${es.ok ? '#7dffb0' : 'var(--ink-mute)'}">${coin()} ${es.have.coins} · 🍬 ${es.have.candy} · ✨ ${es.have.stardust}${es.cost.mons ? ` · 🐾 중복 ${es.haveMons}마리` : ''}</span></div>
         <button class="btn ${es.ok ? 'primary' : 'ghost'} wide" id="bdEnhance" ${es.ok ? '' : 'disabled'} style="margin-top:8px">${es.ok ? `★ 강화하기 (+${(enh + 1) * 4}%)` : '재료 부족'}</button>` :
-        '<div class="enh-row" style="justify-content:center;color:#ffe7a3;font-weight:900">★ 최대 강화 완료 (+40%)</div>'}
+        '<div class="enh-row" style="justify-content:center;color:#ffe7a3;font-weight:900">★ 최대 강화 완료 (+140%)</div>'}
       </div>
 
       ${(() => {
@@ -3472,7 +3484,7 @@
       const enhQty = root.querySelector('#enhQty');
       const enhBtn0 = root.querySelector('#bdEnhance');
       const paintEnh = () => {
-        const plan = S().enhancePlan(c, enhWant === 'max' ? 10 : enhWant);
+        const plan = S().enhancePlan(c, enhWant === 'max' ? 35 : enhWant);
         const sum = root.querySelector('#enhSum');
         const costEl = root.querySelector('#enhCost');
         const shownCost = plan.wantCost || plan.cost;
@@ -3480,8 +3492,10 @@
           ? `★+${plan.wantToLevel || plan.toLevel} · 능력치 +${(plan.wantToLevel || plan.toLevel) * 4}%` + (plan.plenty ? '' : ` (보유 재료로 ${plan.steps}단계 가능)`)
           : `★+${plan.wantToLevel || plan.start} · 능력치 +${(plan.wantToLevel || plan.start) * 4}% (재료 부족)`;
         /* 10차 패치 — coin()은 <svg> HTML이라 textContent에 넣으면 코드가 그대로 보였다.
-           innerHTML로 넣어 금색 코인 아이콘을 그대로 그린다. */
-        if (costEl) costEl.innerHTML = `${coin()} ${shownCost.coins.toLocaleString('ko-KR')} · 🍬 ${shownCost.candy.toLocaleString('ko-KR')} · ✨ ${shownCost.stardust.toLocaleString('ko-KR')}`;
+           innerHTML로 넣어 금색 코인 아이콘을 그대로 그린다.
+           18차 패치 — 같은 포켓몬 재료 수와 보유 중복 마릿수를 함께 보여 준다. */
+        if (costEl) costEl.innerHTML = `${coin()} ${(shownCost.coins || 0).toLocaleString('ko-KR')} · 🍬 ${(shownCost.candy || 0).toLocaleString('ko-KR')} · ✨ ${(shownCost.stardust || 0).toLocaleString('ko-KR')}` +
+          (shownCost.mons ? ` · 🐾 ${plan.speciesName} ${shownCost.mons}마리 <em style="font-style:normal;color:${plan.haveMons >= shownCost.mons ? '#7dffb0' : '#ff9ab0'}">(보유 중복 ${plan.haveMons}마리)</em>` : '');
         if (enhBtn0) {
           enhBtn0.disabled = plan.steps <= 0;
           enhBtn0.classList.toggle('primary', plan.steps > 0);
@@ -3491,14 +3505,14 @@
             : '재료 부족';
         }
         if (enhQty) enhQty.querySelectorAll('[data-enh]').forEach((b) => {
-          const v = b.dataset.enh === 'max' ? 10 : Number(b.dataset.enh);
+          const v = b.dataset.enh === 'max' ? 35 : Number(b.dataset.enh);
           b.classList.toggle('on', v === enhWant);
           b.setAttribute('aria-pressed', v === enhWant ? 'true' : 'false');
         });
       };
       if (enhQty) enhQty.querySelectorAll('[data-enh]').forEach((b) => {
         b.onclick = () => {
-          enhWant = b.dataset.enh === 'max' ? 10 : Number(b.dataset.enh);
+          enhWant = b.dataset.enh === 'max' ? 35 : Number(b.dataset.enh);
           if (global.SFX) global.SFX.tap();
           paintEnh();
         };
@@ -3507,13 +3521,15 @@
       const enhBtn = root.querySelector('#bdEnhance');
       if (enhBtn && !enhBtn.disabled) {
         enhBtn.onclick = async () => {
-          const plan = S().enhancePlan(c, enhWant === 'max' ? 10 : enhWant);
+          const plan = S().enhancePlan(c, enhWant === 'max' ? 35 : enhWant);
           if (!plan.steps) return toast('재료가 부족해요', 'warn');
           const fromLv = plan.start;
+          const monLine = plan.cost.mons ? ` · 🐾 같은 종 ${plan.cost.mons}마리` : '';
           const ok = await global.UI.confirmBox(
             `${m.name}을(를) ★+${plan.start} → ★+${plan.toLevel} 까지 ${plan.steps}단계 강화할까요?\n` +
-            `비용: ${plan.cost.coins}코인 · 🍬 ${plan.cost.candy} · ✨ ${plan.cost.stardust}\n` +
-            `능력치가 영구히 +${plan.toLevel * 4}%가 됩니다.`, '강화');
+            `비용: ${plan.cost.coins}코인 · 🍬 ${plan.cost.candy} · ✨ ${plan.cost.stardust}${monLine}\n` +
+            `능력치가 영구히 +${plan.toLevel * 4}%가 됩니다.` +
+            (plan.cost.mons ? `\n(본인·파트너·즐겨찾기·이로치·SSS는 재료로 쓰지 않습니다)` : ''), '강화');
           if (!ok) return;
           const res = S().enhanceMany(c, plan.steps);
           if (!res.ok) return toast(res.msg, 'warn');
@@ -3739,7 +3755,7 @@
     const ids = Object.keys(bag).filter(id => bag[id] > 0 && S().sellPriceOf(id) > 0);
     ids.sort((a, b) => (S().sellPriceOf(b) * bag[b]) - (S().sellPriceOf(a) * bag[a]));
     /* 7차 패치 — 대기 중인 알도 판매 목록에 (등급별 수량) */
-    const eggKinds = ['mythic', 'special', 'rare', 'normal'].filter(k => S().eggCount(k) > 0 && S().eggSellPrice(k) > 0);
+    const eggKinds = ['mythic', 'special'].filter(k => S().eggCount(k) > 0 && S().eggSellPrice(k) > 0);
     const eggRows = eggKinds.map((k) => {
       const n = S().eggCount(k);
       const unit = S().eggSellPrice(k);
@@ -4066,7 +4082,7 @@
           <button class="btn sm ghost" id="bagAccSellBtn">판매</button>
         </div>`;
       })()}
-      <p class="hint">판매가: 몬스터볼 6 · 슈퍼볼 18 · 하이퍼볼 40 · 마스터볼 400 · 나무열매 4/11 · 사탕류 15~130 · 진화의돌 60 · 알 60/180/500/1,200${coin()}</p>
+      <p class="hint">판매가: 몬스터볼 6 · 슈퍼볼 18 · 하이퍼볼 40 · 나무열매 4/11 · 사탕류 15~130 · 진화의돌 60 · 스페셜 알 500 · 신화의 알 1,200${coin()}</p>
     </div>`;
 
     el.querySelectorAll('[data-shop]').forEach(n => n.onclick = () => openShopBuySheet(n.dataset.shop));
@@ -4248,7 +4264,7 @@
       <div class="att-final">
         <div class="af-art">${global.UI.imgArt(M.legend, false)}</div>
         <div class="af-body"><b>28일 완주 · ${legendName}</b>
-          <span>마스터볼 ×1 · ${Data.itemName(M.bonus[0])} ×${M.bonus[1]} · 경험치사탕 L ×2 · 별의모래 200</span></div>
+          <span>대단한 특훈 왕관 ×1 · ${Data.itemName(M.bonus[0])} ×${M.bonus[1]} · 경험치사탕 L ×2 · 별의모래 200</span></div>
       </div>
       <div class="att-today">
         <b>${info.monthDone ? '이번 달 완주!' : info.can ? `${info.day}일차 보상` : '오늘 출석 완료'}</b>
@@ -4462,7 +4478,7 @@
       `· 코인·티켓이 부족해지면 자동으로 멈춥니다\n\n진행 중에도 [중지] 버튼으로 바로 멈출 수 있어요.`, 'TSSR 자동 100연차');
     if (!ok) return;
 
-    const st = { runs: 0, pulls: 0, coins: 0, tickets: 0, tssr: [], ssr: [], sr: 0, found: false, stopped: false };
+    const st = { runs: 0, pulls: 0, coins: 0, tickets: 0, tssr: [], ssr: [], sr: [], found: false, stopped: false };
     const layer = document.createElement('div');
     layer.className = 'gx-layer tc-layer';
     layer.innerHTML = `<div class="tc-sheet">
@@ -4491,7 +4507,7 @@
         statsEl.innerHTML = `<div class="tc-row"><b>소모</b><span>${spent.join(' + ')}</span></div>` +
           `<div class="tc-row"><b>TSSR</b><span class="tc-tssr">${st.tssr.length}개</span></div>` +
           `<div class="tc-row"><b>SSR</b><span>${st.ssr.length}개</span></div>` +
-          `<div class="tc-row"><b>SR</b><span>${st.sr}개</span></div>`;
+          `<div class="tc-row"><b>SR</b><span>${st.sr.length}개</span></div>`;
       }
     };
     paint();
@@ -4509,7 +4525,7 @@
       (res.results || []).forEach((r) => {
         if (r.rarity === 'TSSR') st.tssr.push(r);
         else if (r.rarity === 'SSR') st.ssr.push(r);
-        else if (r.rarity === 'SR') st.sr += 1;
+        else if (r.rarity === 'SR') st.sr.push(r);
       });
       global.UI.syncHud();
       if (st.tssr.length) { st.found = true; paint(); break; }
@@ -4520,28 +4536,44 @@
     global.UI.syncHud();
     global.UI.checkQuestToast();
 
-    const rows = (list, limit) => list.slice(0, limit).map((r) => `<div class="tc-line rarity-${r.rarity}">
-      <span class="tc-line-art">${accEntryHtml(r)}</span>
-      <span class="tc-line-n">${r.name}</span>
-      <span class="tc-line-r">${r.rarity}</span>
-    </div>`).join('');
-    const more = (n, limit) => (n > limit ? `<p class="tc-more">… 외 ${n - limit}개</p>` : '');
+    /* 18차 패치 — 자동 100연차 완료 화면을 일반 100연차 결과창과 같은 카드/타일/배치로 통일.
+       총 횟수·소모 재화 요약 + 획득한 TSSR/SSR/SR 을 일반 100연차와 똑같은 gx-card 그리드로 보여 준다. */
     const stopWhy = st.found ? 'TSSR 등장!' : (st.stopped ? '사용자가 중지했어요' : '코인·가챠 티켓이 부족해 멈췄어요');
     const spentTxt = [`${st.coins.toLocaleString('ko-KR')}코인`].concat(st.tickets ? [`티켓 ${st.tickets}장`] : []).join(' + ');
     const close = () => { layer.remove(); Screens.gacha(); global.UI.syncHud(); global.UI.refreshHome(); };
-    layer.innerHTML = `<div class="tc-sheet tc-done">
-      <div class="tc-head"><h3>${st.found ? 'TSSR 획득!' : '자동 100연차 종료'}</h3><span>${stopWhy}</span></div>
-      <div class="tc-sum">
-        <div><b>${st.runs}</b><span>100연차</span></div>
-        <div><b>${st.pulls.toLocaleString('ko-KR')}</b><span>뽑기</span></div>
-        <div><b>${st.tssr.length}</b><span>TSSR</span></div>
-        <div><b>${st.ssr.length}</b><span>SSR</span></div>
+    const all = st.tssr.concat(st.ssr).concat(st.sr);
+    const RANK = { TSSR: 3, SSR: 2, SR: 1, R: 0 };
+    const hot = all.slice().sort((a, b) => (RANK[b.rarity] || 0) - (RANK[a.rarity] || 0));
+    const counts = {
+      TSSR: st.tssr.length, SSR: st.ssr.length, SR: st.sr.length,
+      R: Math.max(0, st.pulls - st.tssr.length - st.ssr.length - st.sr.length)
+    };
+    const top = counts.TSSR ? 'TSSR' : counts.SSR ? 'SSR' : counts.SR ? 'SR' : 'R';
+    const cardOf = (r) => `<div class="gx-card rarity-${r.rarity} ${r.pity ? 'pity' : ''} ${r.guaranteed ? 'gtd' : ''}">
+      <span class="gx-r">${r.rarity}</span>
+      ${r.pity ? '<span class="gx-tag pity">천장</span>' : ''}${r.guaranteed && !r.pity ? '<span class="gx-tag gtd">확정</span>' : ''}
+      <div class="gx-card-art">${accEntryHtml(r)}</div>
+      <div class="gx-card-n">${r.name}</div>
+      <div class="gx-card-sub">${accEntryNote(r)}</div>
+    </div>`;
+    const cards = hot.slice(0, 30).map(cardOf).join('');
+    const sumHtml = `<div class="g100-sum">
+        ${counts.TSSR ? `<div class="g100-tile tssr"><b>TSSR</b><span>${counts.TSSR}</span></div>` : ''}
+        <div class="g100-tile ssr"><b>SSR</b><span>${counts.SSR}</span></div>
+        <div class="g100-tile sr"><b>SR</b><span>${counts.SR}</span></div>
+        <div class="g100-tile r"><b>R</b><span>${counts.R}</span></div>
+        <div class="g100-note">${st.runs}회 100연차 · ${st.pulls.toLocaleString('ko-KR')}뽑기 · 소모 ${spentTxt}${hot.length > 30 ? ` · SR 이상 ${hot.length - 30}개 더` : ''}</div>
+      </div>`;
+    layer.innerHTML = `<div class="gx-sheet gx-sheet-100 tc-done">
+      <div class="gx-sheet-head"><h3>${st.found ? 'TSSR 획득!' : '자동 100연차 종료'}</h3>
+        <span class="gx-best rarity-${top}">최고 등급 ${top}</span></div>
+      <div class="gx-sheet-meta"><span class="gx-ticket">${st.runs}회 · ${st.pulls.toLocaleString('ko-KR')}뽑기</span><span class="gx-pity-mini">${stopWhy}</span></div>
+      ${sumHtml}
+      <div class="gx-grid hundred">${cards || '<p class="sheet-sub" style="margin:10px">이번에는 SR 이상이 나오지 않았어요.</p>'}</div>
+      <div class="gx-actions">
+        <button class="btn primary" id="tcOk">확인</button>
       </div>
-      <p class="tc-spent">소모 ${spentTxt}</p>
-      ${st.tssr.length ? `<h4 class="tc-h4">TSSR</h4>${rows(st.tssr, 12)}${more(st.tssr.length, 12)}` : ''}
-      ${st.ssr.length ? `<h4 class="tc-h4">SSR</h4>${rows(st.ssr, 12)}${more(st.ssr.length, 12)}` : ''}
-      ${!st.tssr.length && !st.ssr.length ? '<p class="sheet-sub">이번에는 TSSR·SSR이 나오지 않았어요.</p>' : ''}
-      <button class="btn primary wide" id="tcOk" style="margin-top:12px">확인</button>
+      <p class="gx-again-note">${stopWhy} · 소모 ${spentTxt}</p>
     </div>`;
     const okBtn = layer.querySelector('#tcOk');
     if (okBtn) okBtn.onclick = close;
@@ -4549,7 +4581,8 @@
     return st;
   }
 
-  const EGG_ORDER = ['mythic', 'special', 'rare', 'normal'];
+  /* 18차 패치 — 알은 스페셜 · 신화 두 등급만 */
+  const EGG_ORDER = ['mythic', 'special'];
 
   Screens.gacha = function () {
     clearTimers();
@@ -4560,7 +4593,7 @@
     const gs = S().gachaState();
     const cost1 = S().gachaCost(1), cost10 = S().gachaCost(10), cost100 = S().gachaCost(100);
     const eggs = S().eggList();
-    const counts = { normal: 0, rare: 0, special: 0, mythic: 0 };
+    const counts = { special: 0, mythic: 0 };
     eggs.forEach(e => { counts[e.kind] = (counts[e.kind] || 0) + 1; });
     const eggTotal = eggs.length;
     const eggMaxN = S().eggMax();
@@ -4859,7 +4892,7 @@
       <p class="sheet-sub">1회 뽑기 기준 · ${G.PITY}회마다 SSR 확정 (천장, TSSR 제외) · 10연차는 SR 이상 1개 확정 · 100연차는 20% 할인</p>
       <div class="gx-rates">${block('TSSR')}${block('SSR')}${block('SR')}${block('R')}</div>
       <div class="gx-rate-note">
-        <p><b>TSSR</b> — ${(G.RARITY_RATE.TSSR * 100).toFixed(2)}% (약 1/${Math.round(1 / G.RARITY_RATE.TSSR)})의 붉은 최상위 등급. <b>마스터볼</b>과 <b>신화의 알</b>은 이 등급에서만 나오고, <b>천장으로는 절대 나오지 않습니다</b>.</p>
+        <p><b>TSSR</b> — ${(G.RARITY_RATE.TSSR * 100).toFixed(2)}% (약 1/${Math.round(1 / G.RARITY_RATE.TSSR)})의 붉은 최상위 등급. <b>신화의 알</b> · <b>대단한 특훈 왕관</b> · <b>이로치 캡슐</b>은 이 등급에서만 나오고, <b>천장으로는 절대 나오지 않습니다</b>.</p>
         <p><b>천장</b> — 30회째에는 반드시 SSR이 나오고 카운터가 0으로 돌아갑니다.</p>
         <p><b>액세서리 중복</b> — 이미 가진 액세서리가 또 나오면 강화 사탕(포켓몬 사탕)으로 자동 환원돼요. (R +2 · SR +5 · SSR +12)</p>
         <p><b>미보유 우선</b> — 이미 보유한 액세서리는 출현 가중치가 0.15배로 크게 낮아져, 새 액세서리가 훨씬 잘 나옵니다.</p>
@@ -5516,7 +5549,7 @@
       const exp = S().coopExp(tier);
       const roster = [this.myLead()].filter(Boolean);   // 13차 — 출전한 포켓몬이 경험치를 받는다
       grantExp(roster, exp);
-      /* 10% 확률로 TSSR 1종 (마스터볼 · 신화의 알 · 특훈 왕관 · 이로치 캡슐) */
+      /* 10% 확률로 TSSR 1종 (신화의 알 · 특훈 왕관 · 이로치 캡슐) */
       const tssr = S().coopTssr();
       if (tssr) {
         if (tssr.indexOf('egg-') === 0) S().addEgg(tssr, 1);
@@ -5599,7 +5632,7 @@
           done = true;
           autoOn = false;
           const c = S().creature(room.boss, {
-            level: room.bossLv, origin: 'raid',
+            level: Math.min(100, room.bossLv), origin: 'raid',
             iv: S().coopCatchIv(),
             shinyRate: S().shinyRate(cfg.shinyRate)
           });

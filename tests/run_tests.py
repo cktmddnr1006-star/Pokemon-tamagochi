@@ -149,12 +149,13 @@ def main():
     for need in ["safeMoveIndex", "resetBattleFlags", "ballStock"]:
         if need not in bat:
             p8_bad.append("battle.js " + need + " 누락")
-    # (5) 알 판매가 1/5
+    # (5) 알 판매가 1/5 — 18차 패치에서 일반·레어 알이 빠져 스페셜·신화만 남는다
     data_src = read("js/data.js")
-    for pair in [("'egg-normal': 60", "일반"), ("'egg-rare': 180", "레어"),
-                 ("'egg-special': 500", "스페셜"), ("'egg-mythic': 1200", "신화")]:
+    for pair in [("'egg-special': 500", "스페셜"), ("'egg-mythic': 1200", "신화")]:
         if pair[0] not in data_src:
             p8_bad.append(f"알 판매가 1/5 미적용({pair[1]})")
+    if "'egg-normal': 60" in data_src or "'egg-rare': 180" in data_src:
+        p8_bad.append("일반·레어 알 판매가 잔여")
     # (6) 버전 일치
     sw_src = read("sw.js")
     if f"const VERSION = '{CURV}'" not in sw_src:
@@ -186,14 +187,16 @@ def main():
     # (3) TSSR 등급 = 마스터볼 · 대단한 특훈 왕관 · 신화의 알 · 이로치 캡슐 4종만
     tssr_block = gacha_src[gacha_src.find("rarity: 'TSSR'"):]
     tssr_block = gacha_src[gacha_src.find('---- TSSR (0.05%)'):gacha_src.find('];', gacha_src.find('---- TSSR (0.05%)'))]
-    for need in ["master-ball", "egg-mythic", "tssr-crown", "tssr-shiny-capsule"]:
+    for need in ["egg-mythic", "tssr-crown", "tssr-shiny-capsule"]:
         if need not in tssr_block:
             p9_bad.append("TSSR 가챠 풀에 " + need + " 누락")
+    if "master-ball" in tssr_block:
+        p9_bad.append("TSSR 가챠 풀에 마스터볼 잔여")
     for gone in ["tssr-charm-1h", "tssr-enhance-core", "ACC_TSSR_DEFS", "tssr-star-tiara"]:
         if gone in gacha_src:
             p9_bad.append("TSSR 풀에서 제거했어야 할 " + gone + " 잔여")
-    if gacha_src.count("rarity: 'TSSR'") != 4:
-        p9_bad.append("가챠 TSSR 풀 항목 수 %d (4이어야 함)" % gacha_src.count("rarity: 'TSSR'"))
+    if gacha_src.count("rarity: 'TSSR'") != 3:
+        p9_bad.append("가챠 TSSR 풀 항목 수 %d (3이어야 함)" % gacha_src.count("rarity: 'TSSR'"))
     # (4) 절전 자장가 BGM
     for need in ["sleep:", "saverMode", "_lock"]:
         if need not in bgm_src:
@@ -246,7 +249,7 @@ def main():
     # (3) 판매가 1/10 (알 제외)
     for pair in [("'poke-ball': 6", "몬스터볼"), ("'great-ball': 18", "슈퍼볼"),
                  ("'rare-candy': 90", "이상한사탕"), ("'fire-stone': 60", "진화의돌"),
-                 ("'egg-rare': 180", "알(8차 1/5 유지)")]:
+                 ("'egg-mythic': 1200", "알(8차 1/5 유지)")]:
         if pair[0] not in data_src:
             p10_bad.append("판매가 1/10 미적용(" + pair[1] + ")")
     if "if (EVO_STONES.indexOf(id) >= 0) return 60;" not in data_src:
@@ -1055,7 +1058,7 @@ def main():
     # (1) 레벨 상한
     for need in ["const MAX_LV = 200", "const RARE_CANDY_LV_CAP = 100",
                  "if (n <= 100) return Math.floor(10 * Math.pow(n, 1.6)) + 20 * n",
-                 "Math.floor(EXP_100 * (1 + 0.0025 * (n - 100)))",
+                 "Math.floor(EXP_100 * 5 * (1 + 0.0025 * (n - 100)))",
                  "while (c.lv < MAX_LV", "clamp(opts.level || 5, 1, MAX_LV)",
                  "const lvMul = 0.30 + 0.70 * (Math.max(1, Math.min(MAX_LV, c.lv || 1)) / 100)",
                  "const cap = info.level ? RARE_CANDY_LV_CAP : MAX_LV",
@@ -1108,8 +1111,9 @@ def main():
     if "egg-normal" in gc17.split("const POOL_ITEMS")[1].split("const ACC_BASE_WEIGHT")[0] or \
             "egg-rare" in gc17.split("const POOL_ITEMS")[1].split("const ACC_BASE_WEIGHT")[0]:
         p17_bad.append("gacha.js POOL_ITEMS 에 일반·레어 알 잔여")
-    if "kind: 'normal', name: '일반 알'" not in gc17 or "kind: 'rare', name: '레어 알'" not in gc17:
-        p17_bad.append("gacha.js EGGS 정의(기존 세이브 호환) 누락")
+    if "kind: 'normal'" in gc17.split("const EGGS = {")[1].split("const EGG_KINDS")[0] or \
+            "kind: 'rare'" in gc17.split("const EGGS = {")[1].split("const EGG_KINDS")[0]:
+        p17_bad.append("gacha.js 일반·레어 알 정의 잔여 (18차에서 제거)")
     for need in ["'egg-normal'", "'egg-rare'"]:
         if need in ct17:
             p17_bad.append("content.js 보상에 " + need + " 잔여")
@@ -1118,10 +1122,8 @@ def main():
     if "'egg-rare' : 'egg-normal'" in scr17:
         p17_bad.append("screens.js 일반/레어 알 드랍 잔여")
     # (7) 버전·문서
-    if "const VERSION = 'v1.0.23'" not in read("sw.js"):
-        p17_bad.append("sw.js VERSION 이 v1.0.23 이 아님")
-    if CURV != "v1.0.23":
-        p17_bad.append("현재 버전이 v1.0.23 이 아님 (%s)" % CURV)
+    if not re.match(r"^v1\.0\.(2[3-9]|[3-9]\d)$", CURV):
+        p17_bad.append("현재 버전이 v1.0.23 이상이 아님 (%s)" % CURV)
     if html12.count("?v=" + CURN) < 12:
         p17_bad.append("index.html ?v=%s 링크 부족" % CURN)
     if "17차 패치 (v1.0.23)" not in readme17 or "Lv.200" not in readme17:
@@ -1131,6 +1133,82 @@ def main():
     print("  17차 항목:", "모두 확인" if not p17_bad else "문제 " + ", ".join(p17_bad))
     if p17_bad:
         missing.append("17차 정적 검사")
+
+    # ---- 18차 패치 정적 검사 (포획 Lv.100 · 알/마스터볼 정리 · 결과창 통일 · 5배 경험치 · ★35 · SW) ----
+    print("\n[18차 패치 정적 검사]")
+    p18_bad = []
+    st18 = read("js/state.js")
+    ct18 = read("js/content.js")
+    gc18 = read("js/gacha.js")
+    dt18 = read("js/data.js")
+    scr18 = read("js/screens.js")
+    sw18 = read("sw.js")
+    app18 = read("js/app.js")
+    readme18 = read("README.md")
+    guide18 = read("사용법_Mac.md")
+    # (1) 포획 Lv.100 상한 · 5배 경험치 · 만렙 차단 · 1회 복원
+    for need in ["const CAPTURE_LV_CAP = 100", "CAPTURE_ORIGINS", "Math.min(CAPTURE_LV_CAP, lv)",
+                 "Math.floor(EXP_100 * 5 * (1 + 0.0025 * (n - 100)))",
+                 "if (c.lv >= MAX_LV)", "c.exp = 0", "normalizePatch18", "_v1024_resetLv100"]:
+        if need not in st18:
+            p18_bad.append("state.js " + need + " 누락")
+    for need in ["Math.min(100, e.lv)", "Math.min(100, p.bossLv)", "Math.min(100, room.bossLv)",
+                 "Math.min(100, ctx.capLevel"]:
+        if need not in scr18:
+            p18_bad.append("screens.js 포획 상한 " + need + " 누락")
+    # (2) 알·마스터볼 정리
+    if "kind: 'normal'" in gc18.split("const EGGS = {")[1].split("const EGG_KINDS")[0] or \
+            "kind: 'rare'" in gc18.split("const EGGS = {")[1].split("const EGG_KINDS")[0]:
+        p18_bad.append("gacha.js 일반·레어 알 정의 잔여")
+    if "const EGG_KINDS = ['special', 'mythic']" not in gc18:
+        p18_bad.append("gacha.js EGG_KINDS 스페셜·신화 아님")
+    if "master-ball" in gc18.split("const POOL_ITEMS")[1].split("const ACC_BASE_WEIGHT")[0]:
+        p18_bad.append("gacha.js 가챠 TSSR 풀에 마스터볼 잔여")
+    for blockname in ["GD.COLOSSEUM", "GD.COOP", "GD.PVP"]:
+        pass
+    for need in ["TSSR_ITEMS: ['egg-mythic', 'tssr-crown', 'tssr-shiny-capsule']"]:
+        if dt18.count(need) < 3:
+            p18_bad.append("data.js TSSR_ITEMS 3종(콜로세움·협동·PVP) 누락 (%d)" % dt18.count(need))
+    for gone in ["'master-ball', 1", "'master-ball', 2"]:
+        if gone in dt18 or gone in ct18:
+            p18_bad.append("마스터볼 보상 잔여: " + gone)
+    if "'egg-normal': 60" in dt18 or "'egg-rare': 180" in dt18 or "'master-ball': 400" in dt18:
+        p18_bad.append("data.js 판매가에 제거 대상 잔여")
+    # (3) 자동 100연차 결과창 통일
+    for need in ["gx-sheet gx-sheet-100 tc-done", "g100-sum", "gx-grid hundred", "최고 등급"]:
+        if need not in scr18:
+            p18_bad.append("screens.js 자동 100연차 결과창 " + need + " 누락")
+    # (4) ★강화 +35 · 같은 포켓몬 재료 · UI 표시
+    for need in ["MAX: 35", "MON_TIERS", "mons: 1", "mons: 3", "mons: 5", "mons: 7", "mons: 10",
+                 "candy: 1250", "stardust: 25000"]:
+        if need not in ct18:
+            p18_bad.append("content.js ENHANCE " + need + " 누락")
+    for need in ["enhanceFodderList", "enhancePlan", "레벨 낮은 순", "x.fav || x.shiny", "g === 'SSS'"]:
+        if need not in st18:
+            p18_bad.append("state.js 강화 재료 " + need + " 누락")
+    for need in ["최대 +140%", "haveMons", "같은 종", "보유 중복"]:
+        if need not in scr18:
+            p18_bad.append("screens.js 강화 UI " + need + " 누락")
+    # (5) 서비스 워커 Network-First · 앱 업데이트
+    for need in ["NET_FIRST_RE", "networkFirst", "cache: 'no-store'", "AbortController"]:
+        if need not in sw18:
+            p18_bad.append("sw.js Network-First " + need + " 누락")
+    if "const VERSION = 'v1.0.24'" not in sw18:
+        p18_bad.append("sw.js VERSION v1.0.24 아님")
+    if "updateViaCache: 'none'" not in app18 or "reg.update()" not in app18:
+        p18_bad.append("app.js SW 즉시 업데이트 누락")
+    # (6) 버전 · 문서
+    if CURV != "v1.0.24":
+        p18_bad.append("현재 버전이 v1.0.24 아님 (%s)" % CURV)
+    if html12.count("?v=" + CURN) < 12:
+        p18_bad.append("index.html ?v=%s 링크 부족" % CURN)
+    if "18차 패치 (v1.0.24)" not in readme18:
+        p18_bad.append("README.md 18차 패치 설명 누락")
+    if "18차 패치" not in guide18 or "v1.0.24" not in guide18:
+        p18_bad.append("사용법_Mac.md 18차 패치 안내 누락")
+    print("  18차 항목:", "모두 확인" if not p18_bad else "문제 " + ", ".join(p18_bad))
+    if p18_bad:
+        missing.append("18차 정적 검사")
 
     # ---- 7차 패치: 절전 모드 수면 이미지 (스타팅 27 + 피카추·이부이 = 29종, 1장 = 1마리) ----
     import hashlib

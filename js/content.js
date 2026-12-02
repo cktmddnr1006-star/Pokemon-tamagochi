@@ -3,7 +3,7 @@
      · 요일별 스페셜 이벤트 (월~일 7일 로테이션)
      · 일일 퀘스트 (쉬움/보통/어려움 + 올클리어 보너스)
      · 월간 출석부 (28일 · 12개월마다 다른 마지막 전설)
-     · ★강화 (0~10단계 · 단계당 +4%)
+     · ★강화 (0~35단계 · 단계당 +4%)
      · 놓아주기 강화 재료 보상
    DOM을 쓰지 않는 순수 로직만 담습니다. (quickjs 단위 테스트 대상)
    ========================================================================== */
@@ -49,33 +49,61 @@
   /* ======================================================================
      ★강화
      ====================================================================== */
+  /*
+    18차 패치 — ★강화 상한 10 → 35단계
+      · 0→10단계는 12차와 똑같다 (총합 코인 500,000 · 포켓몬 사탕 500 · 별의모래 10,000).
+      · 10→35단계는 '같은 포켓몬(동일 종) 개체'를 재료로 쓴다. 구간별 1강당 요구량:
+          10→15 : 같은 포켓몬 1마리                       (코인/사탕/모래 0)
+          15→20 : 같은 포켓몬 3마리 · 사탕 500 · 별의모래 10,000
+          20→25 : 같은 포켓몬 5마리 · 사탕 750 · 별의모래 15,000
+          25→30 : 같은 포켓몬 7마리 · 사탕 1,000 · 별의모래 20,000
+          30→35 : 같은 포켓몬 10마리 · 사탕 1,250 · 별의모래 25,000
+      · 단계당 +4% 그대로라 ★35 = 능력치 1 + 0.04×35 = 2.40배(+140%).
+  */
   const ENHANCE = {
-    MAX: 10,
-    STEP: 0.04,          // 단계당 +4% (최대 +40%)
+    MAX: 35,
+    STEP: 0.04,          // 단계당 +4% (최대 +140%)
+    /* 10단계 이상 구간의 1강당 재료 — 키는 '현재 단계'의 구간 시작값 */
+    MON_TIERS: {
+      10: { mons: 1,  candy: 0,    stardust: 0 },
+      15: { mons: 3,  candy: 500,  stardust: 10000 },
+      20: { mons: 5,  candy: 750,  stardust: 15000 },
+      25: { mons: 7,  candy: 1000, stardust: 20000 },
+      30: { mons: 10, candy: 1250, stardust: 25000 }
+    },
     /** 강화 단계 → 능력치 배율 */
     mul(n) { return 1 + ENHANCE.STEP * clamp(n || 0, 0, ENHANCE.MAX); },
+    /** 같은 포켓몬 재료 구간 (10→15 · 15→20 …) — 0~9단계면 null */
+    monTier(n) {
+      const s = clamp(n || 0, 0, ENHANCE.MAX - 1);
+      if (s < 10) return null;
+      const base = s < 15 ? 10 : s < 20 ? 15 : s < 25 ? 20 : s < 30 ? 25 : 30;
+      return Object.assign({ base: base }, ENHANCE.MON_TIERS[base]);
+    },
     /** n단계 → n+1단계 비용
-        12차 패치 — 한 마리를 0→10단계까지 올리는 **총합**이 정확히
-          코인 500,000 · 포켓몬 사탕 500 · 별의 모래 10,000 이 되도록 다시 나눴다.
-        단계가 오를수록 부담이 커지는 2차 곡선이라 1단계는 가볍고(코인 5,000) 마지막 단계가 무겁다(코인 131,000).
-          coins    : 5,000 +   500n + 1,500n²   → 합 500,000   (5k·7k·12k·20k·31k·45k·62k·82k·105k·131k)
-          candy    :     8 +     3n +     1n²   → 합     500   (8·12·18·26·36·48·62·78·96·116)
-          stardust :   250 +    40n +    20n²   → 합  10,000   (250·310·410·550·730·950·1,210·1,510·1,850·2,230)
-        세 식 모두 n=0..9 에서 단조 증가하며 정수다. 총합은 `total()` 과 단위 테스트로 확인한다. */
+        0~9단계는 12차 패치의 2차 곡선 그대로:
+          coins    : 5,000 +   500n + 1,500n²   → 합 500,000
+          candy    :     8 +     3n +     1n²   → 합     500
+          stardust :   250 +    40n +    20n²   → 합  10,000
+        10단계부터는 같은 포켓몬(mons) + 구간별 사탕·별의모래. */
     cost(n) {
       const s = clamp(n || 0, 0, ENHANCE.MAX - 1);
+      const tier = ENHANCE.monTier(s);
+      if (tier) return { coins: 0, candy: tier.candy, stardust: tier.stardust, mons: tier.mons };
       return {
         coins: 5000 + 500 * s + 1500 * s * s,
         candy: 8 + 3 * s + s * s,
-        stardust: 250 + 40 * s + 20 * s * s
+        stardust: 250 + 40 * s + 20 * s * s,
+        mons: 0
       };
     },
-    /** 0 → 10단계 총 비용 */
-    total() {
-      const t = { coins: 0, candy: 0, stardust: 0 };
-      for (let n = 0; n < ENHANCE.MAX; n++) {
+    /** 0 → to단계 총 비용 (기본 to = MAX) — 같은 포켓몬 수(mons)도 합산한다 */
+    total(to) {
+      const end = clamp(to || ENHANCE.MAX, 0, ENHANCE.MAX);
+      const t = { coins: 0, candy: 0, stardust: 0, mons: 0 };
+      for (let n = 0; n < end; n++) {
         const c = ENHANCE.cost(n);
-        t.coins += c.coins; t.candy += c.candy; t.stardust += c.stardust;
+        t.coins += c.coins; t.candy += c.candy; t.stardust += c.stardust; t.mons += c.mons || 0;
       }
       return t;
     }
@@ -286,7 +314,8 @@
    *  한 달 출석부 보상도 전반적으로 크게 올렸다 (코인 약 5.4배 · 강화 사탕·별의모래 대폭 상향).
    *    · 하루 기본 코인 600 + 150d (1일차 750 … 28일차 4,800)
    *    · 7·14·21일 마일스톤: 코인 +4,000 / +8,000 / +14,000 · 레이드 패스 1/2/3장
-   *    · 28일 완주: 코인 +30,000 · 마스터볼 · 강화 사탕 40 · 별의모래 2,000 · 이달의 전설
+   *    · 28일 완주: 코인 +30,000 · 대단한 특훈 왕관 · 강화 사탕 40 · 별의모래 2,000 · 이달의 전설
+   *    · 18차 패치 — 마스터볼을 모든 보상에서 빼고, 같은 TSSR 등급인 특훈 왕관으로 대체했다.
    */
   function attendReward(mi, day) {
     const M = monthInfo(mi);
@@ -317,7 +346,7 @@
     }
     if (d === ATTEND_DAYS) {
       out.coins += 30000;
-      out.items.push(['master-ball', 1], ['exp-candy-l', 3], ['poke-candy', 40], ['stardust', 2000], M.bonus);
+      out.items.push(['tssr-crown', 1], ['exp-candy-l', 3], ['poke-candy', 40], ['stardust', 2000], M.bonus);
       out.creature = M.legend;
     }
     return out;
@@ -416,7 +445,7 @@
     advanced: { coins: 1800, exp: 2000, items: [['rare-candy', 1], ['poke-candy', 7], ['stardust', 110]] },
     master:   { coins: 6000, exp: 6000, items: [['rare-candy', 3], ['poke-candy', 18], ['stardust', 300], ['exp-candy-l', 2]] },
     legend:   { coins: 22000, exp: 24000, tickets: 5,
-      items: [['rare-candy', 5], ['poke-candy', 30], ['stardust', 800], ['exp-candy-l', 4], ['master-ball', 1]] }
+      items: [['rare-candy', 5], ['poke-candy', 30], ['stardust', 800], ['exp-candy-l', 4], ['tssr-shiny-capsule', 1]] }
   };
 
   const CH_TYPES = ['normal', 'fire', 'water', 'electric', 'grass', 'ice', 'fighting', 'poison',
