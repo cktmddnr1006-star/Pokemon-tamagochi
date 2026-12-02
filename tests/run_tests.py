@@ -876,6 +876,102 @@ def main():
     if p14_bad:
         missing.append("14차 정적 검사")
 
+    # ---- 15차 패치 정적 검사 (백그라운드 코인 파밍) ----
+    print("\n[15차 패치 정적 검사]")
+    p15_bad = []
+    st15 = read("js/state.js")
+    app15 = read("js/app.js")
+    scr15 = read("js/screens.js")
+    bat15 = read("js/battle.js")
+    readme15 = read("README.md")
+    guide15 = read("사용법_Mac.md")
+    # (1) 세이브 · 상수 · API
+    for need in ["const BG_FARM = { perHour: 50000, capMin: 720 }",
+                 "bgFarm: { on: false, at: 0, rest: 0 }",
+                 "bgFarmOn()", "bgFarmStart(at)", "bgFarmStop()", "bgFarmSettle(at)", "bgFarmCoins(mins)",
+                 "this.s.bgFarm = Object.assign({ on: false, at: 0, rest: 0 }, src.bgFarm || {})"]:
+        if need not in st15:
+            p15_bad.append("state.js " + need + " 누락")
+    # (2) 정산은 시간만 본다 — 분 × 5만 / 60 (내림), 경험치는 없다
+    m = re.search(r"bgFarmSettle\(at\) \{(.*?)\n    \}\n", st15, re.S)
+    settle_body = m.group(1) if m else ""
+    if not settle_body:
+        p15_bad.append("state.js bgFarmSettle 본문을 찾지 못함")
+    else:
+        for need in ["Math.floor(raw / 60000)", "BG_FARM.capMin", "this.addCoins(coins)"]:
+            if need not in settle_body:
+                p15_bad.append("bgFarmSettle " + need + " 누락")
+        if "addExp" in settle_body:
+            p15_bad.append("bgFarmSettle 이 경험치를 준다 (코인만이어야 함)")
+        if "f.rest = raw - mins * 60000" not in settle_body:
+            p15_bad.append("bgFarmSettle 1분 미만 이월(rest) 누락")
+    if "Math.floor(Math.max(0, mins) * BG_FARM.perHour / 60)" not in st15:
+        p15_bad.append("state.js bgFarmCoins 공식(분 × 5만 / 60) 아님")
+    # (3) 화면 — 내려갈 때 켜고, 복귀하면 정산 뒤 이어서 진행
+    for need in ["function farmPause()", "function farmResume()", "function farmActive()",
+                 "S().bgFarmStart()", "bv.pauseFarm()", "bv.resumeFarm()",
+                 "chain.run = run", "Screens.farmPause", "Screens.farmResume"]:
+        if need not in scr15:
+            p15_bad.append("screens.js " + need + " 누락")
+    if "st.partner" not in scr15[scr15.find("function farmPause()"):scr15.find("function farmResume()")]:
+        p15_bad.append("farmPause 가 게임 시작 여부를 확인하지 않음")
+    # (4) 앱 — document.hidden · pagehide · enterApp 에서 기록·정산
+    if "Screens.farmPause()" not in app15:
+        p15_bad.append("app.js farmPause 호출 누락")
+    if app15.count("Screens.farmPause()") < 2:
+        p15_bad.append("app.js visibilitychange hidden + pagehide 둘 다에서 기록하지 않음")
+    if "addEventListener('pagehide'" not in app15:
+        p15_bad.append("app.js pagehide 리스너 누락")
+    if "function settleBgFarm()" not in app15 or "S().bgFarmSettle()" not in app15:
+        p15_bad.append("app.js settleBgFarm 누락")
+    if "백그라운드 파밍" not in app15 or "+${r.coins.toLocaleString('ko-KR')}코인" not in app15:
+        p15_bad.append("app.js 정산 토스트 문구(+N코인) 누락")
+    if app15.count("settleBgFarm()") < 3:
+        p15_bad.append("app.js 정산 호출이 3곳(재실행·복귀·부팅) 미만")
+    if "S().bgFarmStop()" not in app15:
+        p15_bad.append("app.js 화면을 보는 동안 시간을 멈추지 않음")
+    # (5) 배틀 — 백그라운드에서 룹프를 멈춘다 (중복·발열 방지)
+    for need in ["pauseFarm()", "resumeFarm()", "parkFarm()", "this._farmPaused",
+                 "await this.parkFarm()"]:
+        if need not in bat15:
+            p15_bad.append("battle.js " + need + " 누락")
+    if bat15.count("if (this._farmPaused)") < 2:
+        p15_bad.append("battle.js 자동 룹프·자동 투척 둘 다 멈추지 않음")
+    # (6) 버전 · 문서
+    if f"const VERSION = '{CURV}'" not in read("sw.js"):
+        p15_bad.append("sw.js VERSION %s 아님" % CURV)
+    if html12.count("?v=" + CURN) < 12:
+        p15_bad.append("index.html ?v=%s 링크 부족" % CURN)
+    if "15차 패치 (v1.0.21)" not in readme15 or "백그라운드" not in readme15:
+        p15_bad.append("README.md 15차 패치/백그라운드 설명 누락")
+    if "15차 패치" not in guide15 or "백그라운드 파밍" not in guide15:
+        p15_bad.append("사용법_Mac.md 15차 패치 안내 누락")
+    # (7) 15차 — 메가 진화 자정 초기화
+    for need in ["rolloverMega(at)", "clearMegaIfStale(at)"]:
+        if need not in st15:
+            p15_bad.append("state.js " + need + " 누락")
+    if app15.count("rolloverMega()") < 3:
+        p15_bad.append("app.js 자정 초기화 호출이 3곳(1분 틱·복귀·부팅) 미만")
+    # (8) 15차 — 메가 콜로세움 메가 쉴드
+    for need in ["megaShieldInfo(at)", "colosseumBattleTeam()", "megaTypesOf(c)", "shield: shield"]:
+        if need not in st15:
+            p15_bad.append("state.js " + need + " 누락")
+    for need in ["megaShieldBreaker", "b.shield.on", "t: 'shield'", "megaShield ? {"]:
+        if need not in bat15:
+            p15_bad.append("battle.js " + need + " 누락")
+    for need in ["hc-shield", "shield-break", "case 'shield'"]:
+        if need not in bat15:
+            p15_bad.append("battle.js " + need + " 누락")
+    for need in ["col-shield", "메가 쉴드", "megaShield:", "ck.battleTeam", "sh.breaker"]:
+        if need not in scr15:
+            p15_bad.append("screens.js " + need + " 누락")
+    for need in [".hc-shield", ".col-shield", ".bt-feed .fl.shield"]:
+        if need not in css13:
+            p15_bad.append("style.css " + need + " 누락")
+    print("  15차 항목:", "모두 확인" if not p15_bad else "문제 " + ", ".join(p15_bad))
+    if p15_bad:
+        missing.append("15차 정적 검사")
+
     # ---- 7차 패치: 절전 모드 수면 이미지 (스타팅 27 + 피카추·이부이 = 29종, 1장 = 1마리) ----
     import hashlib
     import struct

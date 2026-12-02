@@ -16,6 +16,13 @@
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const now = () => Date.now();
+
+  /* ---------- 15차 패치 — 백그라운드 코인 파밍 ----------
+     자동 연속 도전·절전 자동 사냥을 켜 둔 채 다른 앱으로 나갔다 돌아오면
+     비운 시간(1분 단위)에 비례해 시간당 5만 코인을 정산한다. 경험치는 주지 않는다.
+     상한은 12시간(720분 = 60만 코인) — 기존 settleOffline 의 96시간 창 안에서
+     하룻밤(8시간)을 넉넉히 덮으면서도 무제한 악용은 막는 값. */
+  const BG_FARM = { perHour: 50000, capMin: 720 };
   let uidSeq = 1;
 
   /* ---------- 결정적 난수 (레이드 로테이션용) ---------- */
@@ -551,7 +558,7 @@
   /* ---------- 저장소 ---------- */
   const State = {
     s: null,
-    NEEDS, NEED_META, GRADE,
+    NEEDS, NEED_META, GRADE, BG_FARM,
     clamp, mulberry32, isNight,
 
     defaults() {
@@ -581,6 +588,9 @@
         quests: null,
         attend: { month: '', n: 0, last: '' },
         dayGift: '',
+        /* 15차 패치 — 백그라운드 코인 파밍: on 이면 at(떠난 시각)부터 흐른 시간을 정산한다.
+           rest 는 1분이 안 돼서 남은 밀리초(0~59999) — 다음 정산에 이어서 더한다. */
+        bgFarm: { on: false, at: 0, rest: 0 },
         lastSeen: now(),
         installDismissed: false,
         /* ---- 3차 패치 ---- */
@@ -639,6 +649,11 @@
       this.s.pvp = Object.assign({ battles: 0, wins: 0, rewarded: [] }, src.pvp || {});
       if (!Array.isArray(this.s.pvp.rewarded)) this.s.pvp.rewarded = [];
       this.s.buff = Object.assign({ shiny: null }, src.buff || {});
+      this.s.bgFarm = Object.assign({ on: false, at: 0, rest: 0 }, src.bgFarm || {});
+      if (typeof this.s.bgFarm.on !== 'boolean') this.s.bgFarm.on = false;
+      this.s.bgFarm.at = Number(this.s.bgFarm.at) || 0;
+      this.s.bgFarm.rest = Math.max(0, Math.min(59999, Number(this.s.bgFarm.rest) || 0));
+      if (!this.s.bgFarm.at) { this.s.bgFarm.on = false; this.s.bgFarm.rest = 0; }
       if (src.boxFilter !== 'mega') this.s.boxFilter = '';
       this.s.attend = Object.assign({ month: '', n: 0, last: '' }, src.attend || {});
       if (src.quests && typeof src.quests === 'object' && src.quests.items) this.s.quests = src.quests;
@@ -1189,15 +1204,25 @@
       return true;
     },
     /** 날짜가 바뀌면 메가 상태 해제 */
-    clearMegaIfStale() {
+    clearMegaIfStale(at) {
       const m = this.s.mega || { date: '', uid: '' };
-      if (m.date === todayKST()) return false;
+      if (m.date === todayKST(at)) return false;
       let changed = false;
       for (const c of this.allCreatures()) {
         if (c.mega || c.megaForm) { c.mega = false; c.megaForm = 0; changed = true; }
       }
       this.s.mega = { date: '', uid: '' };
       return changed;
+    },
+    /**
+     * 15차 패치 — 자정(00:00)을 지나면 오늘의 메가 상태를 확실히 풀어 둔다.
+     * 예전에는 앱을 재시작할 때(_applySave)만 확인해서, 앱을 켜 둔 채 날짜가 바뀌면
+     * 어제 메가한 개체가 오늘까지 메가 상태(CP 1.35배·콜로세움 입장)로 남아 있었다.
+     */
+    rolloverMega(at) {
+      if (!this.clearMegaIfStale(at)) return false;
+      this.save();
+      return true;
     },
 
     /* ---- 레이드 ---- */
@@ -2173,13 +2198,54 @@
       });
       return this.sortTeamByCp(out);
     },
+    /** 개체가 지금 지니는 타입 (메가 진화했으면 메가 폼 타입도 함께) */
+    megaTypesOf(c) {
+      const base = (c && Data.mon(c.id) && Data.mon(c.id).types) || [];
+      const out = base.slice();
+      if (c && c.megaForm) {
+        const fm = Data.mon(c.megaForm);
+        (fm && fm.types || []).forEach(t => { if (out.indexOf(t) < 0) out.push(t); });
+      }
+      return out;
+    },
+    /**
+     * 15차 패치 — 오늘의 '메가 쉴드': 보스에게 추천 타입 _메가_ 포켓몬만 공격이 통한다.
+     * breaker = 오늘 메가 진화한 개체가 추천 타입인지 (아니면 쉴드를 깰 수 없다)
+     */
+    megaShieldInfo(at) {
+      const plan = this.colosseumPlan(at);
+      if (!plan) return null;
+      const types = (plan.recommendTypes || []).map(r => r.type);
+      const all = this.allCreatures();
+      const mega = all.filter(c => c && c.mega && Data.megaForm(c.id))[0] || null;
+      const megaTypes = mega ? this.megaTypesOf(mega) : [];
+      const breaker = !!(mega && types.some(t => megaTypes.indexOf(t) >= 0));
+      return {
+        on: types.length > 0, types: types, mega: mega, megaTypes: megaTypes, breaker: breaker,
+        need: types.length ? types : [],
+        reason: !types.length ? '오늘은 상성 무난 — 메가 쉴드가 없어요'
+          : (!mega ? '오늘 메가 진화한 포켓몬이 없어요'
+            : (breaker ? '' : `${Data.name(mega.id)}은(는) 추천 타입이 아니라 쉴드를 깰 수 없어요`))
+      };
+    },
+    /** 출전 순서 — 쉴드를 깰 수 있는 메가를 선봉으로 (없으면 CP 순 그대로) */
+    colosseumBattleTeam() {
+      const team = this.colosseumTeam();
+      const info = this.megaShieldInfo();
+      if (!info || !info.breaker || !info.mega) return team;
+      const mega = info.mega;
+      if (team.indexOf(mega) < 0) return team;
+      return [mega].concat(team.filter(c => c !== mega));
+    },
     /** 오늘 도전 가능 상태 */
     colosseumCheck(at) {
       const plan = this.colosseumPlan(at);
       const ready = this.colosseumReady(at);
       const team = this.colosseumTeam();
+      const shield = this.megaShieldInfo(at);
       return {
-        plan: plan, ready: ready, team: team,
+        plan: plan, ready: ready, team: team, shield: shield,
+        battleTeam: this.colosseumBattleTeam(),
         can: !!plan && !plan.cleared && ready.ok && team.length > 0,
         cleared: !!(plan && plan.cleared)
       };
@@ -2740,6 +2806,65 @@
         careExp: r.careExp || 0, careLevels: r.careLevels || 0, care: r.care || null,
         lvBefore, lvAfter: c.lv
       };
+    },
+
+    /* ---- 15차 패치 — 백그라운드 코인 파밍 ---- */
+    /** 지금 백그라운드 파밍 시간을 재고 있는가 */
+    bgFarmOn() {
+      return !!(this.s && this.s.bgFarm && this.s.bgFarm.on && this.s.bgFarm.at);
+    },
+    /** 1분 → 코인 (시간당 5만 · 내림) */
+    bgFarmCoins(mins) {
+      return Math.floor(Math.max(0, mins) * BG_FARM.perHour / 60);
+    },
+    /**
+     * 자동 파밍을 켠 채 앱을 떠날 때 — 시간을 재기 시작한다.
+     * 남은 초(rest)는 그대로 두어 30초씩 껐다 켜도 1분 단위로 정확히 모인다.
+     */
+    bgFarmStart(at) {
+      const at0 = at === undefined ? now() : at;
+      if (!this.s.bgFarm) this.s.bgFarm = { on: false, at: 0, rest: 0 };
+      this.s.bgFarm.on = true;
+      this.s.bgFarm.at = at0;
+      this.save();
+      return true;
+    },
+    /** 자동 파밍을 그만둘 때 — 시간을 재던 표시를 끈다 (1분 미만 남은 초는 다음으로 이어서 센다) */
+    bgFarmStop() {
+      if (!this.s.bgFarm) this.s.bgFarm = { on: false, at: 0, rest: 0 };
+      const was = this.s.bgFarm.on;
+      this.s.bgFarm.on = false;
+      this.s.bgFarm.at = 0;
+      if (was) this.save();
+      return was;
+    },
+    /**
+     * 비운 시간만큼 코인을 정산한다 (경험치 없음).
+     * 1분 미만이면 지급하지 않고 남은 초를 rest 에 이어 둔다.
+     * 상한(12시간)을 넘긴 시간은 버린다 — 나중에 또 지급되지 않게.
+     * 반환: { mins, coins, capped, total }
+     */
+    bgFarmSettle(at) {
+      const at0 = at === undefined ? now() : at;
+      if (!this.s.bgFarm) this.s.bgFarm = { on: false, at: 0, rest: 0 };
+      const f = this.s.bgFarm;
+      const total = (this.s.trainer && this.s.trainer.coins) || 0;
+      if (!f.on || !f.at) return { mins: 0, coins: 0, capped: false, total: total };
+      const raw = Math.max(0, at0 - f.at) + Math.max(0, Number(f.rest) || 0);
+      let mins = Math.floor(raw / 60000);
+      const capped = mins > BG_FARM.capMin;
+      if (capped) {
+        mins = BG_FARM.capMin;
+        f.rest = 0;
+      } else {
+        f.rest = raw - mins * 60000;        // 0 ~ 59999 ms 이월
+      }
+      f.at = at0;                            // 다음 정산은 돌아온 이 순간부터
+      if (mins <= 0) { this.save(); return { mins: 0, coins: 0, capped: false, total: total }; }
+      const coins = this.bgFarmCoins(mins);
+      if (coins > 0) this.addCoins(coins);
+      else this.save();
+      return { mins: mins, coins: coins, capped: capped, total: this.s.trainer.coins };
     }
   };
 

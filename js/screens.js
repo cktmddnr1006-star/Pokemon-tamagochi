@@ -127,11 +127,12 @@
   /* ======================================================================
      연속 도전 — 같은 장소/상대와 즉시 재도전 · 자동 연속 파밍
      ====================================================================== */
-  const chain = { mode: null, auto: false, timer: 0 };
+  const chain = { mode: null, auto: false, timer: 0, run: null, pausedForBg: false };
 
   function chainStop() {
     if (chain.timer) { clearTimeout(chain.timer); chain.timer = 0; }
     chain.auto = false;
+    chain.pausedForBg = false;
     const el = document.getElementById('chainCount');
     if (el && el.parentNode) el.remove();
   }
@@ -149,6 +150,63 @@
     try { sv.stop(); } catch (e) { /* 무시 */ }
     return true;
   }
+
+  /* ======================================================================
+     15차 패치 — 백그라운드 코인 파밍
+     자동 파밍을 켜 두었든, 그냥 게임을 하다 내려놓았든 상관없이
+     화면이 백그라운드로 내려간 시간만큼 돌아왔을 때 코인을 정산한다.
+     (document.hidden 동안에는 배틀 루프·다음 판 타이머도 함께 멈춰 발열·중복을 막는다.
+      기기·화면이 달라도 결과가 같도록 시간만 본다. 경험치는 주지 않는다.)
+     ====================================================================== */
+  /** 지금 자동 파밍이 돌고 있는가 — 배틀 중이거나 다음 판 대기 중이면 참 */
+  function farmActive() {
+    const bv = global.BattleView;
+    if (chain.timer) return true;                                  // 다음 판 1.3초 대기
+    if (bv && bv.b && !bv.b.over && (bv._autoRunning || bv.b.__autoChain)) return true;
+    return false;
+  }
+
+  /**
+   * 앱이 백그라운드로 내려갈 때 (visibilitychange hidden · pagehide).
+   * 게임이 시작된 상태라면 자동 파밍 여부와 상관없이 그 순간부터 시간을 잰다.
+   * 반환: 백그라운드 파밍을 시작했는가
+   */
+  function farmPause() {
+    const st = S().s;
+    if (!st || !st.partner || !(st.flags && st.flags.started)) return false;
+    S().bgFarmStart();
+    /* 돌고 있던 자동 전투는 재우고, 다음 판을 여는 1.3초 타이머도 멈춘다 (복귀 때 다시 건다) */
+    if (chain.timer) { clearTimeout(chain.timer); chain.timer = 0; chain.pausedForBg = true; }
+    const bv = global.BattleView;
+    if (bv && bv.pauseFarm && bv.pauseFarm()) chain.pausedForBg = true;
+    if (global.UI && global.UI.FX && global.UI.FX.stopLoop) global.UI.FX.stopLoop();
+    return true;
+  }
+
+  /**
+   * 앱으로 돌아왔을 때 — 재워 둔 자동 파밍이 있으면 이어 간다.
+   * (코인 정산은 app.js 가 State.bgFarmSettle 로 먼저 끝낸다.)
+   * 반환: 이어서 돌고 있는가
+   */
+  function farmResume() {
+    const bv = global.BattleView;
+    if (bv && bv._farmPaused) {
+      const alive = !!(bv.b && !bv.b.over);
+      bv.resumeFarm();
+      if (alive) return true;
+    }
+    /* 결과 화면에서 잤거나, 잠든 사이 그 판이 끝났다 → 같은 장소·상대로 다음 판을 다시 건다 */
+    if (chain.pausedForBg && chain.run) {
+      chain.pausedForBg = false;
+      chainCountdown('자동 연속 재개', chain.run);
+      return true;
+    }
+    chain.pausedForBg = false;
+    return false;
+  }
+  Screens.farmActive = farmActive;
+  Screens.farmPause = farmPause;
+  Screens.farmResume = farmResume;
 
   /** 파트너가 너무 지쳤는가 (연속 도전 중지 조건) */
   function chainTired() {
@@ -174,6 +232,8 @@
   /** 1초 카운트다운 후 다음 배틀 시작 */
   function chainCountdown(label, run) {
     chainStop();
+    /* 15차 패치 — 백그라운드에서 멈췄다 돌아오면 이 대기(다음 판 시작)를 다시 걸 수 있도록 기억해 둔다 */
+    chain.run = run;
     const el = document.createElement('div');
     el.className = 'chain-count';
     el.id = 'chainCount';
@@ -196,6 +256,13 @@
   function autoChainNext(run) {
     const manuallyStopped = !!(global.BattleView && global.BattleView._autoStop);
     if (manuallyStopped) { chainStop(); return false; }
+    chain.run = run;
+    /* 15차 패치 — 백그라운드에서는 다음 판을 열지 않는다 (복귀할 때 farmResume 이 다시 건다) */
+    if (document.hidden || (global.BattleView && global.BattleView._farmPaused)) {
+      if (chain.timer) { clearTimeout(chain.timer); chain.timer = 0; }
+      chain.pausedForBg = true;
+      return true;
+    }
     chain.timer = setTimeout(() => { chain.timer = 0; run(); }, 1300);
     return true;
   }
@@ -428,6 +495,8 @@
       onFinish: (btl, view) => wildFinish(btl, enc, field, o),
       onClose: () => { chainStop(); Screens.explore(); }
     });
+    /* 15차 패치 — 자동 연속으로 연 배틀이면 백그라운드 파밍 판정에 쓰도록 표시한다 */
+    if (o.auto && b) b.__autoChain = true;
     return b;
   }
 
@@ -633,6 +702,8 @@
       onFinish: (b) => trainerFinish(b, t, isGym, o),
       onClose: () => { chainStop(); Screens.battle(); }
     });
+    if (o.auto && b) b.__autoChain = true;
+    return b;
   }
 
   function trainerFinish(b, t, isGym, o) {
@@ -1165,6 +1236,7 @@
   function renderColosseum(el) {
     const box = el.querySelector('#colList');
     if (!box) return;
+    S().rolloverMega();        // 15차 패치 — 날짜가 바뀌었으면 어제의 메가를 먼저 풀어 둔다
     const ck = S().colosseumCheck();
     const p = ck.plan;
     if (!p) { box.innerHTML = ''; return; }
@@ -1174,6 +1246,11 @@
     const recTypes = (p.recommendTypes || []).map(t =>
       `<span class="chip type" style="background:${PType.color(t.type)};font-size:9.5px">${PType.ko(t.type)} ${t.mult}×</span>`).join('');
     const team = ck.team.map(c => Data.name(c.id)).join(' · ');
+    const sh = ck.shield || { types: [], breaker: false };
+    const shTypes = (sh.types || []).map(t => PType.ko(t)).join('·');
+    const shTxt = sh.breaker
+      ? `✅ ${Data.name(sh.mega.id)}(이)가 쉴드를 깰 수 있어요 — 선봉으로 나갑니다`
+      : `⚠ ${sh.reason || '추천 타입 메가가 없어요'} — ${shTypes} 메가로 진화해야 쉴드를 깰 수 있습니다`;
     const goLabel = ck.cleared ? '오늘 완료 ✓' : (ck.ready.ok ? '도전' : (ck.ready.capable.length ? '메가 진화 필요' : '메가 포켓몬 필요'));
     box.innerHTML = `<div class="col-card ${ck.cleared ? 'done' : ''}" id="colCard">
       <div class="col-head">
@@ -1193,6 +1270,10 @@
         <div class="ca-types">${recTypes || '<span class="chip" style="font-size:9.5px">상성 무난</span>'}</div>
         <div class="ca-mega">${rec || '메가 진화는 CP 높은 개체로!'}</div>
       </div>
+      ${sh.on === false ? '' : `<div class="col-shield ${sh.breaker ? 'ok' : 'bad'}" id="colShield">
+        <div class="cs-h">🛡 메가 쉴드 <em>${shTypes} 메가만 파괴 가능</em></div>
+        <div class="cs-b">${shTxt}</div>
+      </div>`}
       <div class="col-rw">${colRewardText(p)}${(() => {
         const r0 = (GameData.COLOSSEUM.tssrDrop || 0) * 100;
         return r0 > 0 ? `<em class="col-tssr" title="승리 시 아주 낮은 확률로 TSSR 아이템 추가 드롭">🌈 TSSR ${r0 < 1 ? r0.toFixed(1) : Math.round(r0)}%</em>` : '';
@@ -1224,6 +1305,11 @@
         <div class="rule"><span class="rl-ico">🎲</span><div><div class="rl-t">매일 바뀌는 상대</div>
           <p>날짜 시드로 <b>보스 1마리 + 동행 2마리</b>가 매일 새로 짜입니다. 오늘의 보스 약점과 어울리는
           <b>추천 타입</b>과 <b>추천 메가 포켓몬</b>을 카드에 표시해 드려요.</p></div></div>
+        <div class="rule"><span class="rl-ico">🛡</span><div><div class="rl-t">메가 쉴드</div>
+          <p>오늘의 보스는 <b>메가 쉴드</b>로 감싸여 있습니다. 쉴드가 깨지기 전까지는 <b>어떤 공격도 통하지 않습니다.</b><br>
+          오늘의 <b>추천 타입(${p && p.recommendTypes ? p.recommendTypes.map(r => PType.ko(r.type)).join('·') : '약점 타입'})으로 메가 진화한 포켓몬</b>이
+          한 번이라도 공격해야 쉴드가 깨집니다(쉴드는 그 한 방에서 바로 부서집니다).<br>
+          쉴드가 깨진 뒤에는 그 메가 친구가 쓰러져도 <b>나머지 파티로 이어서</b> 보스의 HP를 깎아 이길 수 있습니다.</p></div></div>
         <div class="rule"><span class="rl-ico">🎁</span><div><div class="rl-t">클리어 보상</div>
           <p>${p ? colRewardText(p) : ''}<br>
           <b style="color:#ff9ab0">🌈 아주 낮은 확률(약 1.8%)</b>로 TSSR 아이템(<b>마스터볼</b> · <b>대단한 특훈 왕관</b> ·
@@ -1247,11 +1333,18 @@
     if (!ck.team.length) return toast('출전할 포켓몬이 없어요', 'warn');
     const boss = Data.mon(p.boss);
     const teamTxt = ck.team.map(c => Data.name(c.id)).join(' · ');
+    const sh = ck.shield || { types: [], breaker: false };
+    const shTypes = (sh.types || []).map(t => PType.ko(t)).join('·');
+    const shieldLine = sh.on === false ? '🛡 오늘은 메가 쉴드가 없습니다 — 전원 자유롭게 공격할 수 있어요'
+      : (sh.breaker
+        ? `🛡 추천 타입 메가: ${Data.name(sh.mega.id)} — 이 친구가 쉴드를 깨고 선봉으로 나갑니다`
+        : `⚠ 메가 쉴드: 오늘 메가 진화한 포켓몬이 추천 타입(${shTypes})이 아니면 쉴드를 깰 수 없습니다`);
     (async () => {
       const ok = await global.UI.confirmBox(
         `🌀 메가 콜로세움에 도전할까요?\n` +
         `오늘의 상대: ${p.team.map(m => Data.name(m.species) + ' Lv.' + m.level).join(' · ')}\n` +
         `출전: ${teamTxt}\n` +
+        `${shieldLine}\n` +
         `추천: ${colAdviceText(p)}\n` +
         `클리어 보상: ${colRewardText(p, true)}`, '도전');
       if (!ok) return;
@@ -1261,7 +1354,7 @@
       global.BattleView.open({
         kind: 'colosseum',
         title: `메가 콜로세움 · ${boss.name}`,
-        playerTeam: ck.team,
+        playerTeam: ck.battleTeam || ck.team,
         enemySpecs: p.team.map(m => ({ species: m.species, level: m.level, hpMul: m.hpMul, boss: m.boss })),
         canCatch: false,
         canRun: false,
@@ -1269,10 +1362,12 @@
         aiRandom: p.cfg.aiRandom,
         enemyDmg: p.cfg.enemyDmg,
         playerHpMul: p.cfg.playerHpMul,
+        /* 15차 패치 — 메가 쉴드: 오늘 추천 타입 메가로만 깨진다 (추천 타입이 없으면 쉴드 없음) */
+        megaShield: (p.recommendTypes || []).length ? { types: p.recommendTypes.map(r => r.type) } : null,
         onFinish: (b) => colosseumFinish(b, p),
         onClose: () => Screens.raid()
       });
-      toast(`🌀 메가 콜로세움 개전! 오늘 추천: ${colAdviceText(p)}`, 'good', 3600);
+      toast(`🌀 메가 콜로세움 개전! ${shieldLine.replace('⚠ ', '')}`, 'good', 4000);
     })();
   }
 
@@ -1358,7 +1453,9 @@
       S().save();
       showBattleResult({
         title: r.reason === 'timeout' ? '시간 초과…' : '메가 콜로세움 패배',
-        sub: `오늘 추천(${colAdviceText(p)})에 맞춰 메가 친구를 앞세워 다시 도전해 보세요.`,
+        sub: (b.shield && b.shield.on)
+          ? `메가 쉴드를 깨지 못했습니다. 추천 타입(${(b.shield.types || []).map(t => PType.ko(t)).join('·')})으로 메가 진화한 포켓몬으로 먼저 공격해야 쉴드가 깨집니다.`
+          : `오늘 추천(${colAdviceText(p)})에 맞춰 메가 친구를 앞세워 다시 도전해 보세요.`,
         chips: [],
         buttons: [
           { label: '다시 도전', primary: true, onClick: () => { global.BattleView.close(); startColosseum(); } },
@@ -6293,6 +6390,7 @@
     chain, autoChainNext, continueWild, continueTrainer, requestRaidEntry, openRaidEntry, launchRaid,
     boxFilterList, boxCardsHtml, openCandySheet, openShopBuySheet, openSellSheet, openEggSellSheet, hatchAllFlow, askSaverMode,
     openAccDex, openAccSellSheet,
-    wakePartner, saverBump, saverStop, chainStop, startWild, startTrainer, startChallenge, startColosseum
+    wakePartner, saverBump, saverStop, chainStop, startWild, startTrainer, startChallenge, startColosseum,
+    farmActive, farmPause, farmResume
   };
 })(window);

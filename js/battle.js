@@ -151,6 +151,29 @@
     return { dmg, eff, crit: crit > 1, type: m.t, phys };
   }
 
+  /* ======================================================================
+     15차 패치 — 메가 콜로세움 '메가 쉴드'
+     보스는 추천 타입으로 메가 진화한 포켓몬의 공격으로만 쉴드가 깨진다.
+     쉴드가 남아 있는 동안 다른 포켓몬의 공격은 전혀 들어가지 않는다.
+     ====================================================================== */
+  /** 공격자가 '추천 타입 메가'인가 */
+  function megaShieldBreaker(b, att) {
+    const sh = b && b.shield;
+    if (!sh || !sh.on || !att) return false;
+    if (!att.mega) return false;                         // 메가 진화한 개체만
+    const types = (att.types || []).slice();
+    const ref = att.ref;
+    if (ref && ref.megaForm) {                            // 메가 폼 타입도 인정 (리자몽 X → 드래곤 등)
+      const fm = Data.mon(ref.megaForm);
+      (fm && fm.types || []).forEach(t => { if (types.indexOf(t) < 0) types.push(t); });
+    }
+    return (sh.types || []).some(t => types.indexOf(t) >= 0);
+  }
+  /** '전기·격투' 처럼 보여 줄 타입 이름 */
+  function shieldTypeNames(sh) {
+    return (sh && sh.types || []).map(t => (global.PType && PType.ko ? PType.ko(t) : t)).join('·');
+  }
+
   function useMove(b, side, moveIdx, ev) {
     const att = active(b, side);
     const def = active(b, side === 'p' ? 'e' : 'p');
@@ -171,6 +194,23 @@
     const r = damageOf(att, def, slot.id);
     if (r.miss) { ev.push({ t: 'msg', text: '하지만 빗나갔다!' }); return; }
     if (r.eff === 0) { ev.push({ t: 'msg', text: `${def.name}에게 효과가 없다…` }); return; }
+    /* 15차 패치 — 메가 콜로세움: 보스의 메가 쉴드 */
+    if (side === 'p' && b.shield && b.shield.on && def === b.enemy.team[0]) {
+      if (!megaShieldBreaker(b, att)) {
+        const txt = `🛡 메가 쉴드가 공격을 막아냈다! 추천 타입(${shieldTypeNames(b.shield)})으로 메가 진화한 포켓몬만 쉴드를 깰 수 있어요.`;
+        if (!b.shield.log) b.shield.log = [];
+        b.shield.log.push({ broken: false, by: att.name, text: txt });
+        ev.push({ t: 'shield', broken: false, name: att.name, types: b.shield.types.slice(), text: txt });
+        return;
+      }
+      b.shield.on = false;
+      b.shield.broken = true;
+      b.shield.by = att.name;
+      const brk = `💥 메가 쉴드 파괴! ${att.name}의 추천 타입 메가 공격이 쉴드를 깼다!`;
+      if (!b.shield.log) b.shield.log = [];
+      b.shield.log.push({ broken: true, by: att.name, text: brk });
+      ev.push({ t: 'shield', broken: true, name: att.name, types: b.shield.types.slice(), text: brk });
+    }
     if (side === 'e' && b.enemyDmg && b.enemyDmg !== 1) r.dmg = Math.max(1, Math.round(r.dmg * b.enemyDmg));
     def.hp = Math.max(0, def.hp - r.dmg);
     ev.push({ t: 'dmg', side: side === 'p' ? 'e' : 'p', amount: r.dmg, eff: r.eff, crit: r.crit, type: r.type, hp: def.hp, maxHp: def.maxHp, moveId: slot.id, moveName: m.n });
@@ -273,6 +313,11 @@
            { rare:true, hpLimit:0.5, mul:0.6 } 이면 HP 50% 이하에서 공격을 멈추고 볼을 던진다 */
         autoCatch: opts.autoCatch || null,
         autoCatchLog: [],
+        /* 15차 패치 — 메가 콜로세움 '메가 쉴드' (types = 오늘의 추천 타입) */
+        shield: opts.megaShield ? {
+          on: true, broken: false, by: '', log: [],
+          types: (opts.megaShield.types || []).slice()
+        } : null,
         over: false,
         result: null,
         meta: opts.meta || {}
@@ -749,6 +794,8 @@
     _shakeT: 0,
     _autoRunning: false,
     _autoStop: false,
+    _farmPaused: false,        // 15차 패치 — 백그라운드에서 자동 룹프를 멈춤
+    _farmWaits: null,
     _ballOpen: false,
     _autoBall: null,
     _lastBall: null,
@@ -769,6 +816,8 @@
       this._lastTap = 0;
       this._autoRunning = false;
       this._autoStop = false;
+      this._farmPaused = false;
+      this._farmWaits = [];
       this._ballOpen = false;
       /* 8차 패치 — 지난 배틀의 자동 볼 투척·마지막 볼·잠금 플래그를 다음 배틀로 넘기지 않는다.
          (예전에는 _autoBall/_lastBall 이 남아 새로 만난 만피 포켓몬에게 볼 바가 뜨거나
@@ -798,6 +847,7 @@
     close() {
       this._sid += 1;
       this.clearTimers();
+      this.resumeFarm();          // 15차 패치 — 멈춰 선 자동 룹프가 있으면 풀어 준다
       this.catchClear();
       const layer = document.getElementById('battleLayer');
       if (layer) {
@@ -849,6 +899,28 @@
         try { item.res(); } catch (e) { /* 무시 */ }
       }
       this._timers.clear();
+    },
+
+    /* ---------- 15차 패치 — 백그라운드 파밍: 자동 룹프를 멈추고 복귀하면 이어 간다 ---------- */
+    /** 앱이 백그라운드로 내려가면 자동 전투를 지금 지점에서 멈춰 선다 (타이머·발열 없음) */
+    pauseFarm() {
+      if (!this._autoRunning && !(this.b && this.b.__autoChain)) return false;
+      this._farmPaused = true;
+      this.clearTimers();       // 진행 중인 대기를 풀어 룹프가 다음 반복에서 멈춰 서게 한다
+      return true;
+    },
+    /** 앱으로 돌아오면 멈춰 선 자동 룹프를 이어서 돌린다 */
+    resumeFarm() {
+      const was = this._farmPaused;
+      this._farmPaused = false;
+      const waits = this._farmWaits ? this._farmWaits.splice(0) : [];
+      waits.forEach((fn) => { try { fn(); } catch (e) { /* 무시 */ } });
+      return was;
+    },
+    /** 멈춰 선 채로 복귀를 기다리는 약속 */
+    parkFarm() {
+      if (!this._farmWaits) this._farmWaits = [];
+      return new Promise((res) => { this._farmWaits.push(res); });
     },
 
     /* ---------- 입력 잠금 (busy) ---------- */
@@ -952,6 +1024,12 @@
       const c = active(this.b, side);
       const pct = Math.max(0, c.hp / c.maxHp * 100);
       const cls = pct <= 25 ? 'low' : pct <= 55 ? 'mid' : '';
+      /* 15차 패치 — 메가 콜로세움 보스의 메가 쉴드 표시 */
+      const sh = this.b && this.b.shield;
+      const shieldOn = side === 'e' && sh && sh.on && c === this.b.enemy.team[0];
+      const shieldHtml = shieldOn
+        ? `<div class="hc-shield" data-shield="1" title="추천 타입 메가로 공격해야 깨집니다"><b>🛡 메가 쉴드</b><span>${(sh.types || []).map(t => PType.ko(t)).join('·')} 메가만 통함</span></div>`
+        : '';
       return `
       <div class="hpcard" data-side="${side}">
         <div class="hc-top">
@@ -959,6 +1037,7 @@
           <div class="hc-lv">Lv.${c.lv}</div>
         </div>
         <div class="hc-types">${c.types.map(t => `<span class="chip type" style="background:${PType.color(t)}">${PType.ko(t)}</span>`).join('')}</div>
+        ${shieldHtml}
         <div class="hpbar ${cls}" data-bar="${side}"><i style="width:${pct}%"></i></div>
         <div class="hc-hp" data-hp="${side}">${Math.max(0, c.hp)} / ${c.maxHp}</div>
       </div>`;
@@ -1338,6 +1417,19 @@
           this.feed(ev.text, ev.kind);
           await this.wait(430);
           break;
+        case 'shield': {
+          /* 15차 패치 — 메가 쉴드 차단 / 파괴 연출 */
+          const card = this.root && this.root.querySelector('.hpcard[data-side="e"]');
+          if (card) {
+            card.classList.add(ev.broken ? 'shield-break' : 'shield-block');
+            setTimeout(() => { if (card.parentNode) card.classList.remove('shield-break', 'shield-block'); }, 900);
+          }
+          if (global.SFX) { try { ev.broken ? global.SFX.mega() : global.SFX.beam(); } catch (e) { /* 무시 */ } }
+          this.feed(ev.text, ev.broken ? 'eff' : 'shield');
+          await this.wait(ev.broken ? 780 : 560);
+          if (ev.broken && this.b) this.refresh();
+          break;
+        }
         case 'dmg':
           if (global.SFX) global.SFX.hit(ev.eff, ev.crit);
           // 5차 패치: 교체가 이미 반영된 엔진 상태 대신 이벤트에 실린 HP를 그대로 쓴다
@@ -1699,6 +1791,12 @@
       this.setMsg('자동 전투 중… (중지 버튼으로 멈출 수 있어요)');
       try {
         while (this.b && !this.b.over && sid === this._sid && !this._autoStop) {
+          /* 15차 패치 — 백그라운드에서는 여기서 멈춰 선다 (복귀하면 이어서 진행) */
+          if (this._farmPaused) {
+            await this.parkFarm();
+            if (!this.b || sid !== this._sid || this.b.over) break;
+            continue;
+          }
           this.busy = true;
           this.setLocked(true);
           const ev = BattleEngine.autoStepSmart(this.b);
@@ -1751,6 +1849,11 @@
       try {
         while (ab.on && this.b && !this.b.over) {
           if (sid !== this._sid) break;                       // 화면이 새로 그려졌으면 중단
+          if (this._farmPaused) {                             // 15차 패치 — 백그라운드에서는 멈춰 선다
+            await this.parkFarm();
+            if (sid !== this._sid || !this.b || this.b.over) break;
+            continue;
+          }
           if (!this.b.canCatch) { this.stopAutoBall('no'); break; }
           if (this.busy) { await this.wait(120); continue; }   // 연출 중이면 기다렸다 던진다 (볼 낭비 방지)
           if (S().itemCount(ab.ball) <= 0) { this.stopAutoBall('empty'); break; }

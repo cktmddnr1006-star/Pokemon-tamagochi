@@ -3920,6 +3920,239 @@
     eq(S.setEcoBattleSfx(false), false, '끄기 저장');
     eq(S.ecoBattleSfx(), false, '끈 값이 유지된다');
 
+    /* ---------------- 15차 · 백그라운드 코인 파밍 ---------------- */
+    group('15차 · 백그라운드 코인 파밍');
+    /* 시간당 5만 코인 · 1분 단위 내림 · 경험치 없음 */
+    eq(S.BG_FARM.perHour, 50000, '시간당 50,000코인');
+    eq(S.BG_FARM.capMin, 720, '상한 12시간(720분)');
+    eq(S.bgFarmCoins(1), 833, '1분 = 833코인 (내림)');
+    eq(S.bgFarmCoins(12), 10000, '12분 = 10,000코인');
+    eq(S.bgFarmCoins(60), 50000, '1시간 = 50,000코인');
+    eq(S.bgFarmCoins(720), 600000, '12시간 = 600,000코인');
+
+    const bgBase = S.defaults();
+    S._applySave(bgBase);
+    S.s.trainer.coins = 100000;
+    S.s.flags.started = true;
+    S.s.partner = S.creature(25, { level: 10 });
+    const bgExp0 = S.s.partner.exp;
+    const T0 = 1796119200000;      // 2026-12-02 06:00 KST 무렵 (고정 시각)
+
+    eq(S.bgFarmOn(), false, '새 세이브는 시간을 재지 않는다');
+    eq(S.bgFarmSettle(T0 + 3600000).coins, 0, '시작하지 않으면 지급하지 않는다');
+
+    /* 12분 뒤 복귀 → 10,000코인 */
+    eq(S.bgFarmStart(T0), true, '화면을 내리면 그 순간부터 잰다');
+    eq(S.bgFarmOn(), true, '시간을 재는 중');
+    const bg12 = S.bgFarmSettle(T0 + 12 * 60000);
+    eq(bg12.mins, 12, '12분 경과');
+    eq(bg12.coins, 10000, '12분 → +10,000코인');
+    eq(bg12.capped, false, '12분은 상한 안');
+    eq(S.s.trainer.coins, 110000, '코인이 실제로 늘어난다');
+    eq(S.s.partner.exp, bgExp0, '경험치는 주지 않는다 (코인만)');
+
+    /* 1분 미만은 이어서 센다 — 30초 + 30초 = 1분 */
+    S.s.trainer.coins = 0;
+    S.bgFarmStart(T0);
+    const bg30a = S.bgFarmSettle(T0 + 30000);
+    eq(bg30a.coins, 0, '30초는 아직 0코인');
+    eq(bg30a.mins, 0, '30초는 1분 미만');
+    S.bgFarmStart(T0 + 40000);              // 잠깐 보고 있다가 다시 내려놓음
+    const bg30b = S.bgFarmSettle(T0 + 70000);
+    eq(bg30b.mins, 1, '남은 30초 + 30초 = 1분');
+    eq(bg30b.coins, 833, '그 1분이 833코인으로 정산');
+    eq(S.s.trainer.coins, 833, '코인 누적');
+
+    /* 상한 12시간 — 넘긴 시간은 버리고, 다시 지급하지 않는다 */
+    S.s.trainer.coins = 0;
+    const bgCapT = T0 + 1000000;
+    S.bgFarmStart(bgCapT);
+    const bgCap = S.bgFarmSettle(bgCapT + 24 * 3600000);
+    eq(bgCap.mins, 720, '24시간 내려 두어도 12시간만');
+    eq(bgCap.coins, 600000, '상한 600,000코인');
+    eq(bgCap.capped, true, '상한에 걸린 것을 알린다');
+    const bgCap2 = S.bgFarmSettle(bgCapT + 24 * 3600000);
+    eq(bgCap2.coins, 0, '버려진 시간을 나중에 또 주지 않는다');
+
+    /* 켜 둔 채로 씩씩하게 내려다 보면 시간이 두 번 세지지 않는다 */
+    S.s.trainer.coins = 0;
+    S.bgFarmStart(T0);
+    S.bgFarmStart(T0 + 60000);              // visibilitychange + pagehide 처럼 두 번 불림
+    eq(S.bgFarmSettle(T0 + 180000).mins, 2, '기준 시각은 마지막으로 내려간 순간');
+
+    /* 그만두면 남은 시간은 지급하지 않는다 */
+    S.s.trainer.coins = 0;
+    S.bgFarmStart(T0);
+    eq(S.bgFarmStop(), true, '자동 파밍을 그만두면');
+    eq(S.bgFarmOn(), false, '시간을 재지 않는다');
+    eq(S.bgFarmSettle(T0 + 60 * 60000).coins, 0, '그만둔 뒤에는 코인이 없다');
+
+    /* 앱이 꺼졌다 다시 켜진 경우 — 세이브의 떠난 시각 그대로 정산 */
+    const bgSaved = S.defaults();
+    bgSaved.flags.started = true;
+    bgSaved.trainer.coins = 1000;
+    bgSaved.bgFarm = { on: true, at: T0, rest: 0 };
+    S._applySave(bgSaved);
+    eq(S.bgFarmOn(), true, '앱을 다시 켜도 떠난 시각이 남아 있다');
+    eq(S.bgFarmSettle(T0 + 5 * 60000).coins, 4166, '5분 = 4,166코인');
+    eq(S.s.trainer.coins, 5166, '불러온 세이브에 더해진다');
+
+    /* 예전 세이브 호환 — bgFarm 없음 → 꺼짐으로 채워진다 */
+    const bgOld = S.defaults();
+    delete bgOld.bgFarm;
+    S._applySave(bgOld);
+    ok(!!S.s.bgFarm && S.s.bgFarm.on === false, 'bgFarm 없는 예전 세이브도 정상 초기화');
+    eq(S.s.bgFarm.rest, 0, '예전 세이브의 남은 초는 0');
+    S.s.bgFarm = { on: true, at: 0, rest: 0 };
+    S._applySave(S.s);
+    eq(S.bgFarmOn(), false, '시각이 비어 있으면 켜지지 않는다');
+
+    /* 시계가 뒤로 가도 폭주하지 않는다 */
+    S.s.trainer.coins = 0;
+    S.bgFarmStart(T0);
+    eq(S.bgFarmSettle(T0 - 60000).coins, 0, '시계가 뒤로 가면 0코인');
+    eq(S.bgFarmSettle(T0).coins, 833, '그 뒤 정상 흐르는 1분은 다시 센다');
+
+    /* ---------------- 15차 · 메가 진화 자정 초기화 ---------------- */
+    group('15차 · 메가 자정 초기화');
+    const today15 = S.todayKST();
+    S.reset(); S.s = S.defaults();
+    S.s.flags.started = true;
+    S.s.mega = { date: '2000-01-01', uid: 'old-uid' };      // 어제 메가한 채로 남아 있는 세이브
+    S.s.partner = S.creature(6, { level: 60, iv: [20, 20, 20, 20, 20, 20] });
+    S.s.partner.mega = true; S.s.partner.megaForm = S.megaForm(6);
+    const cpMegaBefore = S.cpOf(S.s.partner).cp;
+    ok(S.s.partner.mega, '어제 메가한 개체가 남아 있음');
+    eq(S.rolloverMega(), true, '날짜가 지나면 자정 초기화가 돌아간다');
+    eq(S.s.partner.mega, false, '메가 상태 해제');
+    eq(S.s.partner.megaForm, 0, '메가 폼도 해제');
+    eq(S.s.mega.date, '', '오늘 메가 기록 비움');
+    ok(S.cpOf(S.s.partner).cp < cpMegaBefore, 'CP 도 메가 배율(1.35배) 없이 돌아온다', cpMegaBefore + ' → ' + S.cpOf(S.s.partner).cp);
+    ok(S.megaAvailable(), '날이 바뀌면 메가 진화를 다시 쓸 수 있다');
+
+    /* 같은 날이면 건드리지 않는다 */
+    S.s.mega = { date: today15, uid: S.s.partner.uid };
+    S.s.partner.mega = true; S.s.partner.megaForm = S.megaForm(6);
+    eq(S.rolloverMega(), false, '같은 날에는 자정 초기화를 하지 않는다');
+    ok(S.s.partner.mega, '오늘 메가한 개체는 그대로');
+    ok(!S.megaAvailable(), '오늘은 이미 메가 사용함');
+    ok(S.megaToday() && S.megaToday().uid === S.s.partner.uid, '오늘의 메가 개체 기록');
+
+    /* 앱을 켜 둔 채 자정을 넘긴 상황 — 어제 메가로는 오늘 콜로세움에 들어갈 수 없다 */
+    S.s.partner.mega = false; S.s.partner.megaForm = 0;
+    S.s.mega = { date: '2000-01-01', uid: S.s.partner.uid };
+    S.s.partner.mega = true; S.s.partner.megaForm = S.megaForm(6);
+    ok(S.colosseumCheck().ready.ok, '자정 처리 전에는 어제 메가로도 준비됨처럼 보인다');
+    S.rolloverMega();
+    ok(!S.colosseumCheck().ready.ok, '자정 처리를 거치면 메가가 없어 입장 불가');
+    ok(S.doMega(S.s.partner), '날이 바뀌면 그 개체로 다시 메가 진화할 수 있다');
+    eq(S.s.mega.date, today15, '오늘 날짜로 다시 기록된다');
+    ok(S.colosseumCheck().ready.ok, '다시 메가 진화하면 입장 가능');
+
+    /* 어제 세이브를 불러올 때도 풀려 있다 (기존 동작 유지) */
+    const staleSave = S.defaults();
+    staleSave.flags.started = true;
+    staleSave.mega = { date: '2000-01-01', uid: 'x' };
+    staleSave.partner = S.creature(6, { level: 50 });
+    staleSave.partner.mega = true; staleSave.partner.megaForm = S.megaForm(6);
+    S._applySave(staleSave);
+    ok(!S.s.partner.mega && S.s.mega.date === '', '이전 날짜 세이브를 불러오면 메가 상태가 풀린다');
+
+    /* ---------------- 15차 · 메가 콜로세움 메가 쉴드 ---------------- */
+    group('15차 · 메가 콜로세움 메가 쉴드');
+    const shieldMoves = (id) => (D.mon(id).moves || []).slice(0, 2).map(m => ({ id: m, pp: 99, max: 99 }));
+    const mkShieldTeam = () => {
+      const a = S.creature(26, { level: 100, iv: [31, 31, 31, 31, 31, 31] });   // 라이츄 = 전기
+      a.mega = true; a.megaForm = S.megaForm(26); a.moves = shieldMoves(26);
+      const b2 = S.creature(6, { level: 100, iv: [31, 31, 31, 31, 31, 31] });   // 리자몽 = 불꽃
+      b2.mega = true; b2.megaForm = S.megaForm(6); b2.moves = shieldMoves(6);
+      const c2 = S.creature(150, { level: 100, iv: [31, 31, 31, 31, 31, 31] }); // 뮤츠 = 메가 아님
+      c2.moves = shieldMoves(150);
+      return [a, b2, c2];
+    };
+    const shTeam = mkShieldTeam();
+    const bSh = B.create({
+      kind: 'colosseum', playerTeam: shTeam,
+      enemySpecs: [{ species: 384, level: 100, hpMul: 6, boss: true }, { species: 6, level: 100 }],
+      maxTurns: 46, megaShield: { types: ['electric'] }
+    });
+    ok(!!bSh.shield && bSh.shield.on, '메가 쉴드가 보스에 걸린다');
+    eq(bSh.shield.types.join(','), 'electric', '쉴드를 깨뜨릴 타입 = 오늘 추천 타입');
+    const boss15 = bSh.enemy.team[0];
+    const bossHp0 = boss15.hp;
+
+    /* 1) 메가가 아닌 포켓몬(뮤츠)의 공격 → 쉴드가 막는다 */
+    bSh.player.idx = 2;
+    let shEv = B.act(bSh, { type: 'move', index: 0 });
+    ok(shEv.some(e => e.t === 'shield' && e.broken === false), '메가 아닌 포켓몬은 쉴드에 막힌다');
+    eq(boss15.hp, bossHp0, '쉴드가 남아 있는 동안 보스 데미지 0');
+    ok(shEv.some(e => e.t === 'shield' && /추천 타입/.test(e.text)), '추천 타입 안내 문구');
+    ok(bSh.shield.on, '쉴드는 그대로');
+
+    /* 2) 다른 타입 메가(리자몽)의 공격 → 여전히 막힌다 */
+    bSh.player.idx = 1;
+    shEv = B.act(bSh, { type: 'move', index: 0 });
+    ok(shEv.some(e => e.t === 'shield' && e.broken === false), '다른 타입 메가는 쉴드를 못 깬다');
+    eq(boss15.hp, bossHp0, '다른 타입 메가도 데미지 0');
+
+    /* 3) 추천 타입 메가(라이츄)의 공격 → 쉴드 파괴 + 데미지 */
+    bSh.player.idx = 0;
+    shEv = B.act(bSh, { type: 'move', index: 0 });
+    ok(shEv.some(e => e.t === 'shield' && e.broken === true), '추천 타입 메가가 쉴드를 깬다');
+    eq(bSh.shield.on, false, '쉴드 해제');
+    eq(bSh.shield.broken, true, '파괴 기록');
+    ok(boss15.hp < bossHp0, '깨지는 그 한 방부터 데미지가 들어간다', bossHp0 + ' → ' + boss15.hp);
+
+    /* 4) 쉴드가 깨진 뒤에는 메가가 아니어도 공격이 들어간다 */
+    const bossHpAfterBreak = boss15.hp;
+    bSh.player.idx = 2;
+    B.act(bSh, { type: 'move', index: 0 });
+    ok(boss15.hp < bossHpAfterBreak, '쉴드 파괴 후에는 다른 포켓몬도 데미지를 준다');
+
+    /* 5) 쉴드 타입이 없으면 쉴드 자체가 없다 (상성 무난한 날) */
+    const bNoShield = B.create({ kind: 'colosseum', playerTeam: mkShieldTeam(),
+      enemySpecs: [{ species: 384, level: 100, hpMul: 6, boss: true }], megaShield: null });
+    ok(bNoShield.shield === null, '추천 타입이 없으면 쉴드도 없다');
+
+    /* 6) 상태 — 오늘 메가가 추천 타입이면 선봉으로, 아니면 경고 */
+    S.reset(); S.s = S.defaults();
+    S.s.flags.started = true;
+    const plan15 = S.colosseumPlan();
+    const rt15 = (plan15.recommendTypes || []).map(r => r.type);
+    let matchId = 0, otherId = 0;
+    Object.keys(GD.MEGA).forEach((k) => {
+      const m = D.mon(+k);
+      if (!m) return;
+      const hit = m.types.some(t => rt15.indexOf(t) >= 0);
+      if (hit && !matchId) matchId = +k;
+      if (!hit && !otherId && m.bst < 600) otherId = +k;
+    });
+    ok(!!matchId, '추천 타입 메가 종이 존재', matchId);
+    if (matchId) {
+      const good = S.creature(matchId, { level: 90 });
+      S.s.partner = good;
+      S.s.box = [S.creature(150, { level: 100 })];
+      ok(S.doMega(good), '추천 타입 메가로 오늘 진화');
+      const info15 = S.megaShieldInfo();
+      ok(info15.breaker, '쉴드를 깰 수 있는 메가로 인식');
+      eq(info15.types.length, rt15.length, '추천 타입 목록 유지');
+      const bTeam15 = S.colosseumBattleTeam();
+      ok(bTeam15[0] === good, '쉴드를 깰 메가가 선봉으로 나간다');
+    }
+    if (otherId) {
+      S.reset(); S.s = S.defaults();
+      S.s.flags.started = true;
+      const bad = S.creature(otherId, { level: 90 });
+      S.s.partner = bad;
+      S.s.box = [];
+      S.doMega(bad);
+      const infoBad = S.megaShieldInfo();
+      ok(!infoBad.breaker, '추천 타입이 아닌 메가는 쉴드를 못 깬다', D.mon(otherId).name);
+      ok(/쉴드를 깰 수 없/.test(infoBad.reason), '이유를 알려 준다');
+      const bTeamBad = S.colosseumBattleTeam();
+      ok(bTeamBad[0] !== bad || bTeamBad.length === 1, '쉴드를 못 깨는 메가를 억지로 선봉으로 세우지 않는다');
+    }
+
     return R;
 
   }

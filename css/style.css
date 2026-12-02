@@ -555,6 +555,17 @@ body.saver-mode .particles,body.saver-mode .p-confetti{display:none!important}
 .hpcard .hc-hp{display:flex;justify-content:flex-end;font-size:9.5px;font-weight:800;color:var(--ink-mute);margin-top:3px;font-variant-numeric:tabular-nums}
 .bt-side.ally .hpcard{margin-left:2px}
 .bt-side.fainted .hpcard{opacity:.5}
+/* 15차 패치 — 메가 콜로세움 '메가 쉴드' */
+.hpcard .hc-shield{margin-top:5px;padding:3px 7px;border-radius:9px;display:flex;align-items:center;gap:6px;
+  background:linear-gradient(135deg,rgba(120,90,255,.35),rgba(80,200,255,.22));
+  border:1px solid rgba(150,130,255,.55);box-shadow:0 0 12px -4px rgba(130,110,255,.8)}
+.hpcard .hc-shield b{font-size:9.5px;font-weight:900;color:#e6ddff;letter-spacing:.02em}
+.hpcard .hc-shield span{font-size:8.5px;font-weight:800;color:#b9d8ff}
+.hpcard.shield-block{animation:shieldHit .5s var(--ease)}
+.hpcard.shield-break{animation:shieldBreak .8s var(--ease)}
+@keyframes shieldHit{0%{box-shadow:0 0 0 0 rgba(150,130,255,.7)}60%{box-shadow:0 0 0 7px rgba(150,130,255,0)}100%{box-shadow:0 0 0 0 rgba(150,130,255,0)}}
+@keyframes shieldBreak{0%{transform:none}25%{transform:translateX(-4px) rotate(-1deg)}50%{transform:translateX(4px) rotate(1deg)}75%{transform:translateX(-2px)}100%{transform:none}}
+.bt-feed .fl.shield{color:#c9b6ff;border-color:rgba(160,140,255,.45);background:rgba(40,28,80,.62)}
 
 /* center log */
 .bt-feed{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;
@@ -2281,6 +2292,16 @@ body.no-bgfx .att-cell.today{animation:none !important}
 .col-rec i{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
 .col-rec b{font-weight:900;color:#ffe7a3}
 .col-rw{margin-top:8px;font-size:9.5px;font-weight:800;color:#ffe7a3;line-height:1.5;word-break:keep-all}
+.col-shield{margin-top:8px;padding:8px 10px;border-radius:12px;background:rgba(16,12,34,.55);
+  border:1px solid rgba(150,130,255,.35);line-height:1.5;word-break:keep-all}
+.col-shield .cs-h{font-size:10px;font-weight:900;color:#d9cdff;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.col-shield .cs-h em{font-style:normal;font-size:9px;font-weight:800;color:#9fb0d0}
+.col-shield .cs-b{font-size:9.5px;font-weight:800;margin-top:3px;color:#cfd7ea}
+.col-shield.ok{border-color:rgba(110,235,170,.45)}
+.col-shield.ok .cs-b{color:#9dffc8}
+.col-shield.bad{border-color:rgba(255,140,140,.45)}
+.col-shield.bad .cs-b{color:#ffb3b3}
+body.ultra-power .col-shield,body.ultra-power .hpcard .hc-shield{box-shadow:none !important;animation:none !important}
 .col-tssr{display:inline-block;margin-left:6px;font-style:normal;font-weight:900;color:#ff8fa8;
   background:rgba(255,84,104,.14);border:1px solid rgba(255,84,104,.45);border-radius:8px;padding:1px 6px}
 .col-status{margin-top:6px;font-size:9.5px;font-weight:700;color:rgba(255,255,255,.78);line-height:1.45}

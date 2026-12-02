@@ -1532,6 +1532,299 @@ def run_patch13(page, browser, cleanup_battle, errors, results, check):
     return 0
 
 
+def run_patch15(page, browser, cleanup_battle, errors, results, check):
+    """15차 패치 UI 검증 — 백그라운드 코인 파밍 (내려놓은 시간만큼 코인 · 경험치 없음 · 상한 · 자동 전투 재개)."""
+    cleanup_battle()
+    SEED = """() => {
+        const s = State.s;
+        s.flags.started = true;
+        s.trainer.coins = 1000;
+        s.trainer.level = 40;
+        s.partner = State.creature(25, { level: 70, iv: [31,31,31,31,31,31] });
+        /* 돌보기 자동 경험치가 끼어들지 않게 컨디션은 기준(70) 아래로 */
+        s.partner.needs = { full: 60, mood: 55, clean: 60, hp: 90, love: 55 };
+        s.partner.isNew = false; s.partner.asleep = false;
+        s.box = [1, 4, 7].map(function (id) { return State.creature(id, { level: 50 }); });
+        s.bgFarm = { on: false, at: 0, rest: 0 };
+        State.save();
+        UI.closeModal();
+        document.getElementById('boot').classList.add('gone');
+        document.getElementById('hud').classList.remove('hidden');
+        document.getElementById('tabs').classList.remove('hidden');
+        document.getElementById('scr-onboard').classList.remove('active');
+        UI.Tabs.current = 'explore';
+        UI.Tabs.go('home');
+    }"""
+    page.evaluate(SEED)
+    page.wait_for_timeout(900)
+
+    # 화면이 내려간/올라온 상황을 만들 수 있게 가시성 값을 갈아 끼운다 (실제 visibilitychange 를 쏜다)
+    page.evaluate("""() => {
+        window.__vis = 'visible';
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => window.__vis });
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__vis !== 'visible' });
+        window.__setVis = (v) => { window.__vis = v; document.dispatchEvent(new Event('visibilitychange', { bubbles: true })); };
+        window.__toasts = () => { const b = document.getElementById('toasts'); return b ? b.innerText : ''; };
+        window.__clearToasts = () => { const b = document.getElementById('toasts'); if (b) b.innerHTML = ''; };
+    }""")
+
+    # ---- 15-1. 그냥 게임을 하다 내려놓아도 그 순간부터 시간을 잰다 (자동 파밍 여부 무관) ----
+    page.evaluate("() => { UI.Tabs.go('explore'); }")
+    page.wait_for_timeout(500)
+    page.evaluate("() => window.__setVis('hidden')")
+    page.wait_for_timeout(350)
+    down = page.evaluate("() => ({ on: State.bgFarmOn(), at: State.s.bgFarm.at, now: Date.now(), coins: State.s.trainer.coins })")
+    check(down["on"], "화면을 내리면 그 순간부터 백그라운드 파밍을 잰다")
+    check(abs(down["now"] - down["at"]) < 5000, f"떠난 시각이 지금으로 기록된다 ({down['now'] - down['at']}ms 차)")
+
+    # ---- 15-2. 12분 만에 돌아오면 10,000코인 · 경험치는 그대로 ----
+    exp_before = page.evaluate("() => State.s.partner.exp")
+    lv_before = page.evaluate("() => State.s.partner.lv")
+    page.evaluate("() => { State.s.bgFarm.at -= 12 * 60000; State.s.bgFarm.rest = 0; State.save(); window.__clearToasts(); }")
+    page.evaluate("() => window.__setVis('visible')")
+    page.wait_for_timeout(700)
+    back = page.evaluate("""() => ({ coins: State.s.trainer.coins, exp: State.s.partner.exp, lv: State.s.partner.lv,
+        on: State.bgFarmOn(), rest: State.s.bgFarm.rest, toasts: window.__toasts() })""")
+    check(back["coins"] == 11000, f"12분 → +10,000코인 ({back['coins']}코인)")
+    check(back["exp"] == exp_before and back["lv"] == lv_before, "경험치는 주지 않는다 (코인만)")
+    check(not back["on"], "화면을 보고 있는 동안에는 시간을 세지 않는다")
+    check("백그라운드 파밍 12분" in back["toasts"], f"복귀 토스트에 12분이 보인다 ({back['toasts']!r})")
+    check("10,000코인" in back["toasts"], "복귀 토스트에 +10,000코인이 보인다")
+    page.screenshot(path=os.path.join(SHOTS, "p15-01-bgfarm-toast.png"))
+
+    # ---- 15-3. 1분 미만은 이어서 센다 (30초 + 30초 = 1분 · 833코인) ----
+    page.evaluate("() => { window.__clearToasts(); window.__setVis('hidden'); State.s.bgFarm.at -= 30000; State.save(); }")
+    page.evaluate("() => window.__setVis('visible')")
+    page.wait_for_timeout(600)
+    half = page.evaluate("() => ({ coins: State.s.trainer.coins, rest: State.s.bgFarm.rest })")
+    check(half["coins"] == 11000, f"30초는 아직 지급하지 않는다 ({half['coins']}코인)")
+    check(29000 <= half["rest"] <= 31000, f"남은 30초를 기억해 둔다 (rest {half['rest']}ms)")
+    page.evaluate("() => { window.__clearToasts(); window.__setVis('hidden'); State.s.bgFarm.at -= 30000; State.save(); }")
+    page.evaluate("() => window.__setVis('visible')")
+    page.wait_for_timeout(600)
+    full = page.evaluate("() => ({ coins: State.s.trainer.coins, toasts: window.__toasts() })")
+    check(full["coins"] == 11833, f"30초+30초 → 1분 833코인 ({full['coins']}코인)")
+    check("백그라운드 파밍 1분" in full["toasts"], f"1분 정산 토스트 ({full['toasts']!r})")
+
+    # ---- 15-4. 상한 12시간 = 600,000코인 ----
+    page.evaluate("() => { window.__clearToasts(); window.__setVis('hidden'); State.s.bgFarm.at -= 24 * 3600000; State.s.bgFarm.rest = 0; State.save(); }")
+    page.evaluate("() => window.__setVis('visible')")
+    page.wait_for_timeout(700)
+    cap = page.evaluate("() => ({ coins: State.s.trainer.coins, toasts: window.__toasts() })")
+    check(cap["coins"] == 611833, f"24시간 내려 두어도 12시간(600,000코인)까지만 ({cap['coins'] - 11833}코인)")
+    check("12시간" in cap["toasts"] and "최대 12시간" in cap["toasts"], f"상한 안내가 보인다 ({cap['toasts']!r})")
+    page.screenshot(path=os.path.join(SHOTS, "p15-02-bgfarm-cap.png"))
+
+    # ---- 15-5. 자동 연속 도전 중 내려놓으면 전투 루프가 멈췄다가 복귀하면 이어진다 ----
+    page.evaluate("() => { window.__clearToasts(); __screens.startWild(GameData.FIELDS[0], { auto: true }); }")
+    page.wait_for_timeout(1400)
+    auto0 = page.evaluate("""() => ({ open: !!document.getElementById('battleLayer') && !document.getElementById('battleLayer').classList.contains('hidden'),
+        running: !!BattleView._autoRunning, paused: !!BattleView._farmPaused, chain: !!BattleView.b && !!BattleView.b.__autoChain })""")
+    check(auto0["open"] and auto0["chain"], f"자동 연속 배틀이 열린다 ({auto0})")
+    page.evaluate("() => window.__setVis('hidden')")
+    page.wait_for_timeout(500)
+    paused = page.evaluate("""() => ({ paused: !!BattleView._farmPaused, on: State.bgFarmOn(),
+        timers: BattleView._timers ? BattleView._timers.size : 0 })""")
+    check(paused["paused"], "화면을 내리면 자동 전투 루프가 멈춰 선다")
+    check(paused["on"], "자동 전투 중에도 백그라운드 시간을 잰다")
+    check(paused["timers"] <= 1, f"멈춘 동안 남은 타이머가 없다 ({paused['timers']}개)")
+    page.evaluate("() => { State.s.bgFarm.at -= 3 * 60000; State.save(); window.__clearToasts(); }")
+    page.evaluate("() => window.__setVis('visible')")
+    page.wait_for_timeout(900)
+    page.wait_for_timeout(1500)
+    resumed = page.evaluate("""() => {
+        const layer = document.getElementById('battleLayer');
+        return { paused: !!BattleView._farmPaused,
+          alive: !!BattleView.b && !BattleView.b.over,
+          running: !!BattleView._autoRunning,
+          open: !!layer && !layer.classList.contains('hidden'),
+          pending: !!__screens.chain.timer,
+          coins: State.s.trainer.coins, toasts: window.__toasts() };
+    }""")
+    check(not resumed["paused"], "돌아오면 멈춰 선 자동 전투가 다시 움직인다")
+    check(resumed["alive"] or resumed["pending"] or resumed["open"],
+          f"전투가 이어진다 (같은 판 또는 다음 판 대기) — {resumed}")
+    check(resumed["coins"] >= 614333, f"3분치 2,500코인도 함께 정산된다 ({resumed['coins']}코인)")
+    check("백그라운드 파밍 3분" in resumed["toasts"], f"3분 정산 토스트 ({resumed['toasts']!r})")
+    page.screenshot(path=os.path.join(SHOTS, "p15-03-bgfarm-battle-resume.png"))
+
+    # ---- 15-6. 앱을 다시 켠 경우 — 세이브의 떠난 시각으로 정산 (enterApp) ----
+    cleanup_battle()
+    page.evaluate("() => { if (window.BattleView) BattleView.close(); }")
+    page.wait_for_timeout(500)
+    page.evaluate("""() => {
+        State.s.bgFarm = { on: true, at: Date.now() - 30 * 60000, rest: 0 };
+        State.save();
+        __clearToasts();
+        State.load();
+    }""")
+    boot = page.evaluate("""() => {
+        const before = State.s.trainer.coins;
+        State.s.trainer.coins = before;
+        const r = State.bgFarmSettle();
+        return { coins: State.s.trainer.coins, mins: r.mins, got: r.coins, on: State.bgFarmOn() };
+    }""")
+    check(boot["mins"] == 30 and boot["got"] == 25000, f"앱을 다시 켜도 30분 = 25,000코인 ({boot})")
+
+    # ---- 15-7. 자정이 지나면 어제의 메가 진화가 풀린다 ----
+    page.evaluate("() => { if (window.BattleView) BattleView.close(); UI.closeModal(); }")
+    page.wait_for_timeout(400)
+    page.evaluate("""() => {
+        const s = State.s;
+        s.partner = State.creature(6, { level: 80, iv: [31,31,31,31,31,31] });
+        s.partner.mega = true; s.partner.megaForm = State.megaForm(6);
+        s.partner.needs = { full: 60, mood: 55, clean: 60, hp: 90, love: 55 };
+        s.box = [];
+        s.mega = { date: '2000-01-01', uid: s.partner.uid };
+        State.save();
+        UI.Tabs.go('home');
+    }""")
+    page.wait_for_timeout(600)
+    mega_before = page.evaluate("() => ({ mega: State.s.partner.mega, cp: State.cpOf(State.s.partner).cp })")
+    check(mega_before["mega"], "어제 메가한 개체가 메가 상태로 남아 있다 (버그 재현)")
+    page.evaluate("() => window.__setVis('visible')")
+    page.wait_for_timeout(900)
+    mega_after = page.evaluate("() => ({ mega: State.s.partner.mega, form: State.s.partner.megaForm, date: State.s.mega.date, cp: State.cpOf(State.s.partner).cp })")
+    check(not mega_after["mega"] and mega_after["form"] == 0 and mega_after["date"] == "",
+          f"날이 바뀌면 메가 진화가 풀린다 ({mega_after})")
+    check(mega_after["cp"] < mega_before["cp"], f"CP도 메가 1.35배 없이 돌아온다 ({mega_before['cp']} → {mega_after['cp']})")
+    page.screenshot(path=os.path.join(SHOTS, "p15-04-mega-reset.png"))
+
+    # ---- 15-8. 메가 콜로세움 — 오늘 추천 타입 메가로 메가 쉴드를 깬다 ----
+    seed15 = page.evaluate("""() => {
+        const rt = (State.colosseumPlan().recommendTypes || []).map(r => r.type);
+        const megas = Object.keys(GameData.MEGA).map(Number);
+        const match = megas.find(id => (Data.mon(id).types || []).some(t => rt.indexOf(t) >= 0)) || 0;
+        const other = megas.find(id => !(Data.mon(id).types || []).some(t => rt.indexOf(t) >= 0)) || 0;
+        const s = State.s;
+        s.partner = State.creature(match, { level: 100, iv: [31,31,31,31,31,31] });
+        s.partner.needs = { full: 100, mood: 100, clean: 100, hp: 100, love: 100 };
+        s.box = [State.creature(150, { level: 100, iv: [31,31,31,31,31,31] }), State.creature(other, { level: 100 })];
+        s.colosseum = { date: '', cleared: 0 };
+        s.mega = { date: '', uid: '' };
+        s.flags.started = true;
+        State.save();
+        const ok = State.doMega(s.partner);
+        UI.closeModal();
+        UI.Tabs.go('raid');
+        return { rt: rt, match: match, other: other, ok: ok };
+    }""")
+    page.wait_for_timeout(900)
+    col = page.evaluate("""() => {
+        const el = document.getElementById('colShield');
+        return { has: !!el, txt: el ? el.innerText : '', cls: el ? el.className : '', go: (document.getElementById('colGo') || {}).textContent || '' };
+    }""")
+    check(seed15["ok"], f"추천 타입({seed15['rt']}) 메가로 오늘 진화")
+    check(col["has"] and "메가 쉴드" in col["txt"], f"콜로세움 카드에 메가 쉴드 안내 ({col['txt'][:60]!r})")
+    check("ok" in col["cls"] and "쉴드를 깰" in col["txt"], "추천 타입 메가가 쉴드를 깰 수 있다고 안내")
+    page.screenshot(path=os.path.join(SHOTS, "p15-05-colosseum-shield-card.png"))
+
+    page.locator("#colGo").click()
+    page.wait_for_timeout(800)
+    if page.locator("#modalLayer #cfYes").count():
+        page.locator("#modalLayer #cfYes").click()
+    page.wait_for_timeout(2000)
+    sh = page.evaluate("""() => {
+        const el = document.querySelector('.hpcard[data-side="e"] .hc-shield');
+        const b = BattleView.b;
+        return { open: !!document.querySelector('#battleLayer:not(.hidden)'), has: !!el,
+                 txt: el ? el.innerText : '', lead: b ? b.player.team[b.player.idx].id : 0,
+                 type: b && b.shield ? b.shield.types.join(',') : '', hp: b ? b.enemy.team[0].hp : -1 };
+    }""")
+    check(sh["open"], "콜로세움 전투가 열린다")
+    check(sh["has"] and "메가 쉴드" in sh["txt"], f"전투 화면 보스 HP카드에 쉴드 표시 ({sh['txt']!r})")
+    check(sh["lead"] == seed15["match"], f"쉴드를 깰 메가가 선봉 ({sh['lead']} / 기대 {seed15['match']})")
+
+    # 쉴드가 남아 있는 동안에는 다른 포켓몬의 공격이 막힌다
+    def pick_attacker(only_mega):
+        page.evaluate("""(onlyMega) => {
+            const b = BattleView.b; if (!b) return;
+            const foe = b.enemy.team[0]; let pick = -1;
+            b.player.team.forEach((c, i) => {
+                if (pick >= 0 || c.fainted) return;
+                if (onlyMega && !c.mega) return;
+                if (!onlyMega && c.mega) return;
+                const m = Data.move(c.moves[0].id);
+                if (m && m.p > 0 && PType.effectiveness(m.t, foe.types) > 0) pick = i;
+            });
+            if (pick < 0) pick = b.player.team.findIndex(c => !c.fainted && (onlyMega ? c.mega : !c.mega));
+            if (pick >= 0) { b.player.idx = pick; b.player.team[pick].hp = b.player.team[pick].maxHp; }
+            BattleView.refresh();
+        }""", only_mega)
+
+    def shield_state():
+        return page.evaluate("""() => ({
+            log: (BattleView.b && BattleView.b.shield ? BattleView.b.shield.log : []).map(x => x.text).join(' | '),
+            on: BattleView.b ? BattleView.b.shield.on : true,
+            hp: BattleView.b ? BattleView.b.enemy.team[0].hp : -1,
+            has: !!document.querySelector('.hpcard[data-side="e"] .hc-shield') })""")
+
+    blocked = None
+    for _ in range(5):
+        if not page.evaluate("() => !!BattleView.b && !BattleView.b.over"):
+            break
+        pick_attacker(False)
+        page.wait_for_timeout(320)
+        page.locator("#btControls .move").first.click()
+        page.wait_for_timeout(1600)
+        blocked = shield_state()
+        if "막아냈다" in blocked["log"]:
+            break
+    check(blocked and "메가 쉴드가 공격을 막아냈다" in blocked["log"], f"쉴드가 공격을 막는다 ({blocked['log'][:80] if blocked else ''!r})")
+    check(blocked and blocked["hp"] == sh["hp"], f"쉴드가 남아 있으면 데미지 0 ({sh['hp']} → {blocked['hp'] if blocked else '?'})")
+    check(blocked and blocked["has"], "쉴드 표시가 그대로 남는다")
+    page.screenshot(path=os.path.join(SHOTS, "p15-06-colosseum-shield-block.png"))
+
+    # 추천 타입 메가의 한 방에 쉴드가 깨지고 데미지가 들어간다
+    broken = blocked
+    for _ in range(6):
+        if not page.evaluate("() => !!BattleView.b && !BattleView.b.over"):
+            break
+        pick_attacker(True)
+        page.wait_for_timeout(320)
+        page.locator("#btControls .move").first.click()
+        page.wait_for_timeout(1800)
+        broken = shield_state()
+        if not broken["on"]:
+            break
+    check(not broken["on"] and not broken["has"], f"추천 타입 메가의 공격으로 쉴드가 깨진다 ({broken['log'][-90:]!r})")
+    check(broken["hp"] < sh["hp"], f"쉴드가 깨지며 보스 HP가 줄어든다 ({sh['hp']} → {broken['hp']})")
+    page.screenshot(path=os.path.join(SHOTS, "p15-07-colosseum-shield-break.png"))
+
+    # 다른 타입 메가로 오늘 진화한 경우 — 미리 경고한다
+    page.evaluate("() => { if (window.BattleView) BattleView.close(); }")
+    page.wait_for_timeout(600)
+    page.evaluate("""() => {
+        const rt = (State.colosseumPlan().recommendTypes || []).map(r => r.type);
+        const megas = Object.keys(GameData.MEGA).map(Number);
+        const other = megas.find(id => !(Data.mon(id).types || []).some(t => rt.indexOf(t) >= 0)) || 0;
+        const s = State.s;
+        s.partner = State.creature(other, { level: 100 });
+        s.partner.needs = { full: 100, mood: 100, clean: 100, hp: 100, love: 100 };
+        s.box = [];
+        s.mega = { date: '', uid: '' };
+        s.colosseum = { date: '', cleared: 0 };
+        State.save();
+        State.doMega(s.partner);
+        UI.Tabs.go('raid');
+        UI.Tabs.go('home');
+        UI.Tabs.go('raid');
+    }""")
+    page.wait_for_timeout(900)
+    bad = page.evaluate("""() => { const el = document.getElementById('colShield');
+        return { txt: el ? el.innerText : '', cls: el ? el.className : '' }; }""")
+    check("bad" in bad["cls"] and ("쉴드를 깰 수 없" in bad["txt"] or "추천 타입" in bad["txt"]),
+          f"추천 타입이 아닌 메가면 경고한다 ({bad['txt'][:70]!r})")
+    page.screenshot(path=os.path.join(SHOTS, "p15-08-colosseum-shield-warn.png"))
+
+    p15_errors = [e for e in errors if "favicon" not in e and "ServiceWorker" not in e
+                  and "Failed to load resource" not in e]
+    check(len(p15_errors) == 0, f"앱 콘솔 오류 {len(p15_errors)}건 (15차 패치 구간)")
+    for e in p15_errors[:6]:
+        print("    !", e)
+    return 0
+
+
 def main():
     from playwright.sync_api import sync_playwright
 
@@ -1636,7 +1929,21 @@ def main():
         P11_ONLY = UI_STAGE == "patch11"
         P12_ONLY = UI_STAGE == "patch12"
         P13_ONLY = UI_STAGE == "patch13"
+        P15_ONLY = UI_STAGE == "patch15"
         PWA_ONLY = UI_STAGE == "pwa"
+
+        # ---- 15차 패치 단계: 백그라운드 코인 파밍만 집중 검증하고 끝낸다 ----
+        if UI_STAGE == "patch15":
+            run_patch15(page, browser, cleanup_battle, errors, results, check)
+            browser.close()
+            httpd.shutdown()
+            ok15 = all(r[0] for r in results)
+            print("\n결과:", f"{sum(1 for r in results if r[0])}/{len(results)} 통과", "✅" if ok15 else "❌")
+            print("스크린샷:", SHOTS)
+            for r in results:
+                if not r[0]:
+                    print("  FAIL", r[1])
+            return 0 if ok15 else 1
 
         # ---- 13차 패치 단계: 기본 절전 / ❄️ 초절전 · 3D 유지 · OLED 초절전 화면만 집중 검증 ----
         if UI_STAGE == "patch13":

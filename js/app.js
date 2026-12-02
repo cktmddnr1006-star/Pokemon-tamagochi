@@ -204,6 +204,7 @@
     if (fresh) {
       global.UI.toast(`${Data.name(S().s.partner.id)}와(과)의 생활이 시작됐어요!`, 'good', 3000);
     } else {
+      S().rolloverMega();       // 15차 패치 — 날짜가 바뀌었으면 어제의 메가 진화를 풀어 둔다
       const settle = S().settleOffline();
       if (settle && settle.hours >= 0.5) {
         const h = settle.hours >= 24 ? `${Math.floor(settle.hours / 24)}일` : `${Math.round(settle.hours)}시간`;
@@ -212,10 +213,27 @@
         const careMsg = settle.careExp > 0 ? ` 돌보기 보상 +${settle.careExp} EXP${settle.careLevels ? ' · Lv.' + settle.lvAfter : ''}` : '';
         global.UI.toast(`${h} 만에 돌아왔네요!${lost.length ? ' ' + lost.join('·') + '이(가) 떨어졌어요.' : ''}${careMsg}`, 'warn', 4600);
       }
+      /* 15차 패치 — 앱을 다시 켰을 때도 비운 시간만큼 코인을 정산한다 (앱이 종료된 경우) */
+      settleBgFarm();
+      S().bgFarmStop();          // 다시 켠 순간부터는 새로 잰다 (켜자마자 자동 전투를 켜지는 않는다)
       if (S().s.partner) S().see(S().s.partner.id);
       S().save();
     }
     setTimeout(() => global.UI.syncHud(), 400);
+  }
+
+  /* ---------------- 15차 패치 — 백그라운드 코인 파밍 정산 ---------------- */
+  /** 비운 시간(1분 단위)만큼 시간당 5만 코인을 지급한다 (경험치 없음). 결과를 토스트로 보여 준다. */
+  function settleBgFarm() {
+    const r = S().bgFarmSettle();
+    if (!r || r.mins <= 0 || r.coins <= 0) return r;
+    const mins = r.mins;
+    const hours = Math.floor(mins / 60);
+    const span = hours ? (mins % 60 ? `${hours}시간 ${mins % 60}분` : `${hours}시간`) : `${mins}분`;
+    const capTxt = r.capped ? ' (최대 12시간)' : '';
+    global.UI.toast(`💤 백그라운드 파밍 ${span} · +${r.coins.toLocaleString('ko-KR')}코인${capTxt}`, 'good', 4400);
+    if (global.UI.syncHud) global.UI.syncHud();
+    return r;
   }
 
   /* ---------------- 이벤트 바인딩 ---------------- */
@@ -271,6 +289,15 @@
       S().ensureQuests();
       S().syncDayGift();
       S().save();
+      /* 15차 패치 — 앱을 켜 둔 채 자정을 넘겨도 오늘의 메가 상태가 어제로 남지 않게 */
+      if (S().rolloverMega()) {
+        const tab = global.UI.Tabs.current;
+        if (global.Screens && Screens[tab] && !document.querySelector('#modalLayer:not(.hidden)')
+            && !document.querySelector('#battleLayer:not(.hidden)')) {
+          try { Screens[tab](); } catch (e) { /* 무시 */ }
+        }
+        global.UI.toast('🌙 날짜가 바뀌었어요 — 어제의 메가 진화가 풀렸습니다', 'warn', 3200);
+      }
       syncHud();
     }, 60000);
 
@@ -280,11 +307,17 @@
       if (visible) {
         const s = S().s;
         if (s && s.partner) {
+          /* 15차 패치 — 다시 열었을 때 날짜가 바뀌었으면 어제의 메가를 먼저 풀어 둔다 */
+          S().rolloverMega();
           const st = S().settleOffline();
           if (st && st.hours > 0.05) {
             const careMsg = st.careExp > 0 ? ` 돌보기 보상 +${st.careExp} EXP${st.careLevels ? ' (Lv.' + st.lvAfter + ')' : ''}` : '';
             global.UI.toast(`파트너가 기다리고 있었어요${careMsg}`, 'good', 3000);
           }
+          /* 15차 패치 — 비운 시간만큼 코인 정산 → 돌고 있던 자동 전투는 이어 간다 */
+          settleBgFarm();
+          S().bgFarmStop();        // 화면을 보고 있는 동안에는 코인이 쌓이지 않는다
+          if (global.Screens && Screens.farmResume) Screens.farmResume();
           if (global.UI.Tabs.current === 'home') global.Screens.home();
         }
         // 부화가 끝난 알 알림 (돌아올 때마다 반복하지 않고 새로 준비된 것만)
@@ -295,9 +328,17 @@
         __eggNotified = readyEgg;
         syncHud();
       } else {
+        /* 15차 패치 — 화면을 내리면 그 순간부터 백그라운드 코인 파밍 시간을 잰다 */
+        if (global.Screens && Screens.farmPause) Screens.farmPause();
         S().save();
         if (global.UI && global.UI.FX) global.UI.FX.stopLoop();
       }
+    });
+
+    /* 15차 패치 — iOS 가 앱을 닫을 때는 visibilitychange 가 오지 않을 수 있다 */
+    window.addEventListener('pagehide', () => {
+      if (global.Screens && Screens.farmPause) Screens.farmPause();
+      S().save();
     });
 
     window.addEventListener('beforeinstallprompt', (e) => {
