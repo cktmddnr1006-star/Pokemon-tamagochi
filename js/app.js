@@ -340,38 +340,59 @@
       syncHud();
     }, 60000);
 
+    /* 19차 패치 — 앱이 다시 보일 때의 복귀 처리(정산 → 자동 연속 재개)를 한 곳으로 모은다.
+       visibilitychange 와 pageshow(iOS bfcache 복귀) 가 겹쳐 불러도 한 번만 처리한다. */
+    let __lastVisibleAt = 0;
+    function onAppVisible() {
+      const t = Date.now();
+      if (t - __lastVisibleAt < 600) return false;
+      __lastVisibleAt = t;
+      const s = S().s;
+      if (s && s.partner) {
+        /* 15차 패치 — 다시 열었을 때 날짜가 바뀌었으면 어제의 메가를 먼저 풀어 둔다 */
+        S().rolloverMega();
+        const st = S().settleOffline();
+        if (st && st.hours > 0.05) {
+          const careMsg = st.careExp > 0 ? ` 돌보기 보상 +${st.careExp} EXP${st.careLevels ? ' (Lv.' + st.lvAfter + ')' : ''}` : '';
+          global.UI.toast(`파트너가 기다리고 있었어요${careMsg}`, 'good', 3000);
+        }
+        /* 15차 패치 — 비운 시간만큼 코인 정산 → 돌고 있던 자동 전투는 이어 간다 */
+        settleBgFarm();
+        S().bgFarmStop();        // 화면을 보고 있는 동안에는 코인이 쌓이지 않는다
+        /* 19차 패치 — farmResume 은 '지금도 걸려 있는' 연속 도전만 이어 간다 (중지된 연쇄는 되살리지 않음) */
+        if (global.Screens && Screens.farmResume) Screens.farmResume();
+        if (global.UI.Tabs.current === 'home') global.Screens.home();
+      }
+      // 부화가 끝난 알 알림 (돌아올 때마다 반복하지 않고 새로 준비된 것만)
+      const readyEgg = S().hatchReadyCount();
+      if (readyEgg > __eggNotified && global.UI.Tabs.current !== 'gacha') {
+        global.UI.toast(`🥚 알 ${readyEgg}개가 부화할 준비가 되었어요! 가챠 탭에서 확인하세요`, 'good', 3200);
+      }
+      __eggNotified = readyEgg;
+      syncHud();
+      return true;
+    }
+
     window.addEventListener('visibilitychange', () => {
       const visible = document.visibilityState === 'visible';
       document.body.classList.toggle('app-hidden', !visible);
       if (visible) {
-        const s = S().s;
-        if (s && s.partner) {
-          /* 15차 패치 — 다시 열었을 때 날짜가 바뀌었으면 어제의 메가를 먼저 풀어 둔다 */
-          S().rolloverMega();
-          const st = S().settleOffline();
-          if (st && st.hours > 0.05) {
-            const careMsg = st.careExp > 0 ? ` 돌보기 보상 +${st.careExp} EXP${st.careLevels ? ' (Lv.' + st.lvAfter + ')' : ''}` : '';
-            global.UI.toast(`파트너가 기다리고 있었어요${careMsg}`, 'good', 3000);
-          }
-          /* 15차 패치 — 비운 시간만큼 코인 정산 → 돌고 있던 자동 전투는 이어 간다 */
-          settleBgFarm();
-          S().bgFarmStop();        // 화면을 보고 있는 동안에는 코인이 쌓이지 않는다
-          if (global.Screens && Screens.farmResume) Screens.farmResume();
-          if (global.UI.Tabs.current === 'home') global.Screens.home();
-        }
-        // 부화가 끝난 알 알림 (돌아올 때마다 반복하지 않고 새로 준비된 것만)
-        const readyEgg = S().hatchReadyCount();
-        if (readyEgg > __eggNotified && global.UI.Tabs.current !== 'gacha') {
-          global.UI.toast(`🥚 알 ${readyEgg}개가 부화할 준비가 되었어요! 가챠 탭에서 확인하세요`, 'good', 3200);
-        }
-        __eggNotified = readyEgg;
-        syncHud();
+        onAppVisible();
       } else {
         /* 15차 패치 — 화면을 내리면 그 순간부터 백그라운드 코인 파밍 시간을 잰다 */
         if (global.Screens && Screens.farmPause) Screens.farmPause();
         S().save();
         if (global.UI && global.UI.FX) global.UI.FX.stopLoop();
       }
+    });
+
+    /* 19차 패치 — iOS 가 bfcache 로 되살릴 때는 visibilitychange 가 오지 않을 수 있다.
+       이때도 정산만 하고, 자동 전투는 걸려 있는 연쇄가 있을 때만 이어진다. */
+    window.addEventListener('pageshow', (e) => {
+      if (!e || !e.persisted) return;
+      if (document.visibilityState !== 'visible') return;
+      document.body.classList.remove('app-hidden');
+      onAppVisible();
     });
 
     /* 15차 패치 — iOS 가 앱을 닫을 때는 visibilitychange 가 오지 않을 수 있다 */

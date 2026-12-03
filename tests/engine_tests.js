@@ -4267,7 +4267,11 @@
     ok(g17[0].lv < g17[1].lv && g17[1].lv < g17[2].lv, '신규 배틀 레벨 상승', g17.map(g => g.lv).join(','));
     ok(g17.every(g => g.party > 3), '신규 배틀은 3마리보다 많은 파티', g17.map(g => g.party).join(','));
     eq(g17[2].party, 6, '세계 챔피언 6마리');
-    ok(g17.every(g => g.reward.coins > 2900 && g.reward.exp > 2000), '보상 코인·경험치 상향', g17.map(g => g.reward.exp).join(','));
+    /* 19차 패치(v1.0.25) — 보상 대폭 하향: 코인 4,000·4,500·5,000 · 경험치사탕 L 1개 · TSSR 아이템 제거 */
+    eq(g17.map(g => g.reward.coins).join(','), '4000,4500,5000', '신규 배틀 코인 보상 하향');
+    ok(g17.every(g => g.reward.coins < 9000), '보상 코인 대폭 하향', g17.map(g => g.reward.coins).join(','));
+    ok(g17.every(g => g.reward.item === 'exp-candy-l' && g.reward.n === 1), '신규 배틀 아이템 = 경험치사탕 L 1개');
+    ok(g17.every(g => !(GD.TSSR || {})[g.reward.item] && g.reward.item !== 'master-ball'), '신규 배틀에서 TSSR 아이템 없음');
     ok(GD.GYMS.every(g => g.team.every(m => m.lv >= 1 && m.lv <= 200)), '모든 관장 레벨 1~200');
     ok(!GD.TRAINERS || GD.TRAINERS.length === 0, '연습 상대 데이터 제거');
     /* 알 — 18차 패치에서 일반·레어 알 등급 자체를 제거 */

@@ -1193,22 +1193,48 @@ def main():
     for need in ["NET_FIRST_RE", "networkFirst", "cache: 'no-store'", "AbortController"]:
         if need not in sw18:
             p18_bad.append("sw.js Network-First " + need + " 누락")
-    if "const VERSION = 'v1.0.24'" not in sw18:
-        p18_bad.append("sw.js VERSION v1.0.24 아님")
+    if "const VERSION = 'v1.0.25'" not in sw18:
+        p18_bad.append("sw.js VERSION v1.0.25 아님")
     if "updateViaCache: 'none'" not in app18 or "reg.update()" not in app18:
         p18_bad.append("app.js SW 즉시 업데이트 누락")
     # (6) 버전 · 문서
-    if CURV != "v1.0.24":
-        p18_bad.append("현재 버전이 v1.0.24 아님 (%s)" % CURV)
+    if CURV != "v1.0.25":
+        p18_bad.append("현재 버전이 v1.0.25 아님 (%s)" % CURV)
     if html12.count("?v=" + CURN) < 12:
         p18_bad.append("index.html ?v=%s 링크 부족" % CURN)
-    if "18차 패치 (v1.0.24)" not in readme18:
-        p18_bad.append("README.md 18차 패치 설명 누락")
-    if "18차 패치" not in guide18 or "v1.0.24" not in guide18:
-        p18_bad.append("사용법_Mac.md 18차 패치 안내 누락")
+    if "19차 패치 (v1.0.25)" not in readme18:
+        p18_bad.append("README.md 19차 패치 설명 누락")
+    if "19차 패치" not in guide18 or "v1.0.25" not in guide18:
+        p18_bad.append("사용법_Mac.md 19차 패치 안내 누락")
     print("  18차 항목:", "모두 확인" if not p18_bad else "문제 " + ", ".join(p18_bad))
     if p18_bad:
         missing.append("18차 정적 검사")
+
+    # ---- 19차 패치 정적 검사 (배틀·탐험 보상 하향 · TSSR 드롭 제거 · 콜로세움 출전 선택 · 복귀 파밍 버그) ----
+    print("[19차 패치 정적 검사]")
+    p19_bad = []
+    if "coins: 4000" not in dt18 or "coins: 4500" not in dt18 or "coins: 5000" not in dt18:
+        p19_bad.append("data.js 배틀 3종 코인 하향 누락")
+    if dt18.count("item: 'exp-candy-l', n: 1") < 3:
+        p19_bad.append("data.js 배틀 3종 경험치사탕 L 1개 누락")
+    for need in ["id: 'abyss'", "id: 'zenith'", "id: 'eternal'", "catchCoins: 163", "catchCoins: 170", "catchCoins: 178"]:
+        if need not in dt18:
+            p19_bad.append("data.js 탐험 보상 표 " + need + " 누락")
+    for need in ["function wildReward(", "function exploreDrop(", "function isTssrItem(",
+                 "openColosseumEntry", "id=\"colPick\"", "COL_TEAM_MAX"]:
+        if need not in scr18:
+            p19_bad.append("screens.js " + need + " 누락")
+    if "chain.run = null" not in scr18 or "chain.pausedForBg && chain.run && chain.auto" not in scr18:
+        p19_bad.append("screens.js 복귀 자동 연속 가드 누락")
+    if "if (!this.b || this.b.over) return false;" not in read("js/battle.js"):
+        p19_bad.append("battle.js 끝난 배틀 pauseFarm 가드 누락")
+    if "global.Screens.chainStop()" not in read("js/ui.js"):
+        p19_bad.append("ui.js 절전 중지 시 chainStop 누락")
+    if "pageshow" not in app18:
+        p19_bad.append("app.js pageshow 복귀 처리 누락")
+    print("  19차 항목:", "모두 확인" if not p19_bad else "문제 " + ", ".join(p19_bad))
+    if p19_bad:
+        missing.append("19차 정적 검사")
 
     # ---- 7차 패치: 절전 모드 수면 이미지 (스타팅 27 + 피카추·이부이 = 29종, 1장 = 1마리) ----
     import hashlib

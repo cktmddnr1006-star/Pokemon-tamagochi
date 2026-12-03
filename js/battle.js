@@ -904,7 +904,10 @@
     /* ---------- 15차 패치 — 백그라운드 파밍: 자동 룹프를 멈추고 복귀하면 이어 간다 ---------- */
     /** 앱이 백그라운드로 내려가면 자동 전투를 지금 지점에서 멈춰 선다 (타이머·발열 없음) */
     pauseFarm() {
-      if (!this._autoRunning && !(this.b && this.b.__autoChain)) return false;
+      /* 19차 패치 — 이미 끝난 배틀(결과 화면)은 재울 것이 없다.
+         예전에는 __autoChain 플래그만 보고 true 를 돌려, 중지했던 연쇄가 앱 복귀 때 다시 시작됐다. */
+      if (!this.b || this.b.over) return false;
+      if (!this._autoRunning && !this.b.__autoChain) return false;
       this._farmPaused = true;
       this.clearTimers();       // 진행 중인 대기를 풀어 룹프가 다음 반복에서 멈춰 서게 한다
       return true;

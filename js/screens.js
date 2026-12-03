@@ -133,6 +133,9 @@
     if (chain.timer) { clearTimeout(chain.timer); chain.timer = 0; }
     chain.auto = false;
     chain.pausedForBg = false;
+    /* 19차 패치 — 중지한 연쇄를 앱 복귀 때 다시 살리지 않도록 이어갈 판(run)·모드까지 지운다 */
+    chain.run = null;
+    chain.mode = null;
     const el = document.getElementById('chainCount');
     if (el && el.parentNode) el.remove();
   }
@@ -193,12 +196,18 @@
     if (bv && bv._farmPaused) {
       const alive = !!(bv.b && !bv.b.over);
       bv.resumeFarm();
-      if (alive) return true;
+      if (alive) {
+        /* 19차 패치 — 살아 있는 배틀을 이어 붙였으면 '복귀 대기' 표시는 바로 지운다.
+           (남겨 두면 연쇄가 끝난 뒤에도 복귀할 때마다 다음 판이 다시 걸렸다) */
+        chain.pausedForBg = false;
+        return true;
+      }
     }
-    /* 결과 화면에서 잤거나, 잠든 사이 그 판이 끝났다 → 같은 장소·상대로 다음 판을 다시 건다 */
-    if (chain.pausedForBg && chain.run) {
+    /* 결과 화면에서 잤거나, 잠든 사이 그 판이 끝났다 → 같은 장소·상대로 다음 판을 다시 건다.
+       19차 패치 — 지금도 자동 연속이 걸려 있을 때(chain.auto && chain.run)만 다시 건다. */
+    if (chain.pausedForBg && chain.run && chain.auto) {
       chain.pausedForBg = false;
-      chainCountdown('자동 연속 재개', chain.run);
+      chainCountdown('자동 연속 재개', chain.run, true);
       return true;
     }
     chain.pausedForBg = false;
@@ -207,6 +216,7 @@
   Screens.farmActive = farmActive;
   Screens.farmPause = farmPause;
   Screens.farmResume = farmResume;
+  Screens.chainStop = chainStop;
 
   /** 파트너가 너무 지쳤는가 (연속 도전 중지 조건) */
   function chainTired() {
@@ -229,11 +239,12 @@
     if (global.UI.syncHud) global.UI.syncHud();
   }
 
-  /** 1초 카운트다운 후 다음 배틀 시작 */
-  function chainCountdown(label, run) {
+  /** 1초 카운트다운 후 다음 배틀 시작 (auto = 자동 연속 여부) */
+  function chainCountdown(label, run, auto) {
     chainStop();
     /* 15차 패치 — 백그라운드에서 멈췄다 돌아오면 이 대기(다음 판 시작)를 다시 걸 수 있도록 기억해 둔다 */
     chain.run = run;
+    chain.auto = !!auto;
     const el = document.createElement('div');
     el.className = 'chain-count';
     el.id = 'chainCount';
@@ -257,6 +268,7 @@
     const manuallyStopped = !!(global.BattleView && global.BattleView._autoStop);
     if (manuallyStopped) { chainStop(); return false; }
     chain.run = run;
+    chain.auto = true;
     /* 15차 패치 — 백그라운드에서는 다음 판을 열지 않는다 (복귀할 때 farmResume 이 다시 건다) */
     if (document.hidden || (global.BattleView && global.BattleView._farmPaused)) {
       if (chain.timer) { clearTimeout(chain.timer); chain.timer = 0; }
@@ -336,7 +348,7 @@
     global.BattleView.close();
     if (auto) {
       chain.mode = 'wild'; chain.auto = true;
-      chainCountdown('자동 연속 도전', () => startWild(field, { auto: true }));
+      chainCountdown('자동 연속 도전', () => startWild(field, { auto: true }), true);
     } else {
       startWild(field, { auto: false });
     }
@@ -365,7 +377,7 @@
     global.BattleView.close();
     if (auto) {
       chain.mode = 'trainer'; chain.auto = true;
-      chainCountdown('자동 연속 도전', () => startTrainer(t, isGym, { auto: true }));
+      chainCountdown('자동 연속 도전', () => startTrainer(t, isGym, { auto: true }), true);
     } else {
       startTrainer(t, isGym, { auto: false });
     }
@@ -500,6 +512,43 @@
     return b;
   }
 
+  /* ======================================================================
+     19차 패치(v1.0.25) — 탐험 보상
+     · reward 표가 있는 탐험지(최상위 3곳)는 야생 레벨과 상관없이 고정 보상.
+       (레벨만 높다는 이유로 코인·경험치가 2배씩 뛰지 않게 한다)
+     · 표가 없는 탐험지는 예전처럼 야생 레벨 비례.
+     · 탐험에서는 TSSR 등급 아이템이 절대 나오지 않는다.
+     ====================================================================== */
+  /** TSSR 등급(또는 마스터볼)인가 — 탐험 드롭에서 걸러 낼 대상 */
+  function isTssrItem(id) {
+    if (!id) return false;
+    if (id === 'master-ball' || id.indexOf('egg-mythic') === 0) return true;
+    return !!(global.GameData && GameData.TSSR && GameData.TSSR[id]);
+  }
+  /** 탐험 드롭은 TSSR 등급을 걸러 낸다 (TSSR 획득은 가챠·콜로세움·협동·PvP 로만) */
+  function exploreDrop(id, n) {
+    if (!id || !n || isTssrItem(id)) return false;
+    S().addItem(id, n);
+    return true;
+  }
+  /** 야생 승리·포획의 코인·경험치 */
+  function wildReward(field, mon, e, kind, ev) {
+    const fr = field && field.reward;
+    const coinMul = (ev && ev.coinMul) || 1;
+    if (fr) {
+      /* 종족 경험치가 높은 상대는 같은 보상에서 조금 더 준다 (평균 151 기준) */
+      const sp = Math.max(0.55, Math.min(1.9, ((mon && mon.exp) || 151) / 151));
+      const base = kind === 'catch' ? (fr.catchCoins || fr.coins) : fr.coins;
+      const exp0 = kind === 'catch' ? (fr.catchExp || fr.exp) : fr.exp;
+      return { coins: Math.round(base * coinMul), exp: Math.round(exp0 * sp) };
+    }
+    const coins = Math.round((kind === 'catch' ? (12 + e.lv * 1.5) : (8 + e.lv * 1.2)) * coinMul);
+    const exp = kind === 'catch'
+      ? Math.round((mon.exp || 60) * e.lv / 9) + 15
+      : Math.round((mon.exp || 60) * e.lv / 8) + 12;
+    return { coins: coins, exp: exp };
+  }
+
   function wildFinish(b, enc, field, o) {
     o = o || {};
     const r = b.result || {};
@@ -519,9 +568,10 @@
       S().caught(enc.species);
       inv.stats.catches = (inv.stats.catches || 0) + 1;
       inv.stats.battles = (inv.stats.battles || 0) + 1;
-      const gres = grantExp([S().s.partner].filter(Boolean), Math.round((mon.exp || 60) * e.lv / 9) + 15);
+      const wc = wildReward(field, mon, e, 'catch', ev);
+      const gres = grantExp([S().s.partner].filter(Boolean), wc.exp);
       const expGain = gres.length ? gres[0].gain : 0;
-      const coins = Math.round((12 + e.lv * 1.5) * (ev.coinMul || 1));
+      const coins = wc.coins;
       S().addCoins(coins);
       S().questAdd('catch', 1);
       eggBoostOnWin();
@@ -559,16 +609,17 @@
     if (r.win) {
       inv.stats.battles = (inv.stats.battles || 0) + 1;
       const ev = S().dayEff();
-      const gres = grantExp([S().s.partner].filter(Boolean), Math.round((mon.exp || 60) * e.lv / 8) + 12);
+      const ww = wildReward(field, mon, e, 'win', ev);
+      const gres = grantExp([S().s.partner].filter(Boolean), ww.exp);
       const expGain = gres.length ? gres[0].gain : 0;
-      const coins = Math.round((8 + e.lv * 1.2) * (ev.coinMul || 1));
+      const coins = ww.coins;
       S().addCoins(coins);
       // 수요일 이벤트: 볼 드랍 2배 (확률·개수)
       const dropMul = ev.ballDropMul || 1;
       const dropN = Math.random() < Math.min(0.95, 0.3 * dropMul) ? dropMul : 0;
-      if (dropN) S().addItem('poke-ball', dropN);
+      const ballDrop = dropN ? exploreDrop('poke-ball', dropN) : false;
       const candy = Math.random() < 0.12 ? (Math.random() < 0.5 ? 'exp-candy-s' : 'rare-candy') : null;
-      if (candy) S().addItem(candy, 1);
+      const candyDrop = candy ? exploreDrop(candy, 1) : false;
       /* 17차 패치 — 일반 알·레어 알을 전투 보상 풀에서 제거 (야생 승리 알 드랍 없음) */
       const eggDrop = null;
       S().questAdd('battleWin', 1);
@@ -584,7 +635,7 @@
         title: '승리!',
         sub: `${mon.name}을(를) 쓰러뜨렸다. 체력을 깎고 볼을 던졌다면 잡을 수 있었을지도.`,
         art: { id: e.id, shiny: e.shiny },
-        chips: [`경험치 +${expGain}`, `코인 +${coins}`, dropN ? `몬스터볼 +${dropN}` : null, candy ? `${Data.itemName(candy)} +1` : null, eggDrop ? `🥚 ${GX().entryName({ kind: 'egg', id: eggDrop })} +1` : null],
+        chips: [`경험치 +${expGain}`, `코인 +${coins}`, ballDrop ? `몬스터볼 +${dropN}` : null, candyDrop ? `${Data.itemName(candy)} +1` : null, eggDrop ? `🥚 ${GX().entryName({ kind: 'egg', id: eggDrop })} +1` : null],
         note: auto
           ? (cont ? '자동 연속 도전 중 · 곧 다음 배틀이 시작됩니다' : '자동 연속 도전을 멈췄어요.')
           : '',
@@ -1207,6 +1258,7 @@
         : (ck.ready.ok ? `출전: ${team} (메가 ${ck.ready.mega ? Data.name(ck.ready.mega.id) : ''} 포함)` : `🔒 ${ck.ready.reason}`)}</div>
       <div class="col-acts">
         <button class="btn sm ghost" id="colInfo">규칙 보기</button>
+        <button class="btn sm ghost" id="colPick" ${ck.can ? '' : 'disabled'}>출전 선택</button>
         <button class="btn sm ${ck.can ? 'primary' : 'ghost'}" id="colGo" ${ck.can ? '' : 'disabled'}>${goLabel}</button>
       </div>
     </div>`;
@@ -1215,6 +1267,8 @@
     if (info) info.onclick = () => openColosseumRules();
     const go = box.querySelector('#colGo');
     if (go) go.onclick = () => startColosseum();
+    const pick = box.querySelector('#colPick');
+    if (pick) pick.onclick = () => openColosseumEntry();
   }
 
   function openColosseumRules() {
@@ -1249,7 +1303,153 @@
     }, { tall: true });
   }
 
-  function startColosseum() {
+  /* ======================================================================
+     19차 패치(v1.0.25) — 메가 콜로세움 출전 포켓몬 직접 선택
+       · 레이드·스페셜 챌린지와 같은 선택 시트(.rp-*)를 그대로 쓴다.
+       · 오늘의 메가 쉴드를 깰 수 있는 메가(추천 타입)를 넣었는지 시트에서 바로 알려 준다.
+     ====================================================================== */
+  const COL_TEAM_MAX = 4;          // 자동 편성(colosseumTeam)과 같은 최대 4마리
+
+  /** 쉴드를 깰 수 있는 메가를 선봉으로 올린 출전 순서 */
+  function orderColosseumTeam(team) {
+    const sh = S().megaShieldInfo();
+    if (!sh || !sh.breaker || !sh.mega) return team;
+    const mega = team.filter(c => c && c.uid === sh.mega.uid);
+    return mega.concat(team.filter(c => !mega.some(m => m.uid === (c && c.uid))));
+  }
+
+  function openColosseumEntry() {
+    const ck = S().colosseumCheck();
+    const p = ck.plan;
+    if (!p) return toast('지금은 도전할 수 없어요', 'warn');
+    if (ck.cleared) return toast('오늘은 이미 클리어했어요. 내일 상대가 바뀝니다.', 'warn', 2600);
+    if (!ck.ready.ok) return toast(ck.ready.reason, 'warn', 3200);
+    const boss = Data.mon(p.boss);
+    const sh = ck.shield || { on: false, types: [], breaker: false };
+    const shTypes = (sh.types || []).map(t => PType.ko(t)).join('·');
+    const auto = (ck.battleTeam || ck.team).slice(0, COL_TEAM_MAX).map(c => c.uid);
+    let picked = auto.slice();
+    const order = S().sortedBox('cp', S().allCreatures());
+
+    const rows = order.map((c) => {
+      const m = Data.mon(c.id);
+      if (!m) return '';
+      const be = bestMoveEff(c, boss.types);
+      const cp = S().cpOf(c).cp;
+      const isP = S().s.partner && c.uid === S().s.partner.uid;
+      const on = picked.indexOf(c.uid) >= 0;
+      const breaker = !!(sh.mega && sh.mega.uid === c.uid);
+      const effCls = be.eff >= 2 ? 'super' : be.eff >= 1 ? 'normal' : be.eff > 0 ? 'weak' : 'none';
+      return `<button type="button" class="rp-row ${on ? 'on' : ''}${isP ? ' is-partner' : ''}" data-rp="${c.uid}" aria-pressed="${on ? 'true' : 'false'}">
+        <span class="rp-chk">${on ? '✓' : ''}</span>
+        <span class="rp-art">${global.UI.imgArt(Data.artIdFor(c), c.shiny, c.mega ? c.id : 0)}</span>
+        <span class="rp-body">
+          <span class="rp-n">${m.name}${isP ? '<em>파트너</em>' : ''}${c.mega ? '<i class="rp-mega">M</i>' : ''}${breaker ? '<i class="rp-mega">🛡</i>' : ''}</span>
+          <span class="rp-s">Lv.${c.lv} · CP ${cp.toLocaleString('ko-KR')} · ${m.types.map(t => PType.ko(t)).join('/')}</span>
+        </span>
+        <span class="rp-eff ${effCls}">${be.eff ? PType.multText(be.eff) : '—'}</span>
+      </button>`;
+    }).join('');
+
+    const html = `<div class="sheet-grip"></div>
+      <h3>🌀 메가 콜로세움 · ${boss.name}</h3>
+      <p class="sheet-sub">오늘의 상대 Lv.${p.bossLv} · 출전 최대 ${COL_TEAM_MAX}마리 · ${sh.on === false ? '오늘은 메가 쉴드 없음' : `메가 쉴드: ${shTypes} 메가만 파괴 가능`}</p>
+      ${raidTypeGuideHtml(boss)}
+      <div class="rp-head">
+        <b>출전 포켓몬 선택</b>
+        <span>쉴드를 깰 추천 타입 메가를 꼭 넣으세요</span>
+      </div>
+      <div class="rp-list" id="rpList">${rows || '<p class="sheet-sub">출전할 친구가 없어요</p>'}</div>
+      <div id="colPickWarn"></div>
+      <div class="rp-foot">
+        <div class="rp-count">선택 <b id="rpCount">${picked.length}</b> / ${COL_TEAM_MAX}</div>
+        <div class="rp-btns">
+          <button class="btn sm ghost" id="rpAuto">자동 편성</button>
+          <button class="btn sm primary" id="rpGo">이 파티로 도전</button>
+        </div>
+      </div>
+      <button class="btn ghost wide" id="rpClose" style="margin-top:8px">취소</button>`;
+
+    global.UI.modal(html, (root) => {
+      const countEl = root.querySelector('#rpCount');
+      const autoBtn = root.querySelector('#rpAuto');
+      const warnEl = root.querySelector('#colPickWarn');
+      const isAutoPicked = () => picked.length === auto.length && picked.every(u => auto.indexOf(u) >= 0);
+      const paintWarn = () => {
+        if (!warnEl) return;
+        const hasMega = !!(sh.mega && picked.indexOf(sh.mega.uid) >= 0);
+        let txt = '';
+        let okCls = true;
+        if (sh.on !== false && sh.mega) {
+          if (!hasMega) {
+            okCls = false;
+            txt = `⚠ ${Data.name(sh.mega.id)}(추천 타입 메가)가 빠져 오늘의 메가 쉴드를 깰 수 없어요`;
+          } else if (!sh.breaker) {
+            okCls = false;
+            txt = `⚠ 오늘 메가 진화한 ${Data.name(sh.mega.id)}은(는) 추천 타입(${shTypes})이 아니라 쉴드를 깰 수 없어요`;
+          } else {
+            txt = `🛡 ${Data.name(sh.mega.id)}이(가) 쉴드를 깨고 선봉으로 나갑니다`;
+          }
+        }
+        warnEl.innerHTML = txt
+          ? `<div class="col-shield ${okCls ? 'ok' : 'bad'}" style="margin-top:8px"><div class="cs-b">${txt}</div></div>`
+          : '';
+      };
+      const paintRows = () => {
+        root.querySelectorAll('[data-rp]').forEach(n => {
+          const on = picked.indexOf(n.dataset.rp) >= 0;
+          n.classList.toggle('on', on);
+          n.setAttribute('aria-pressed', on ? 'true' : 'false');
+          const chk = n.querySelector('.rp-chk');
+          if (chk) chk.textContent = on ? '✓' : '';
+        });
+      };
+      const sync = () => {
+        if (countEl) countEl.textContent = String(picked.length);
+        if (autoBtn) {
+          const on = isAutoPicked();
+          autoBtn.textContent = on ? '선택 비우기' : '자동 편성';
+          autoBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+          autoBtn.classList.toggle('on', on);
+        }
+        paintWarn();
+      };
+      root.querySelectorAll('[data-rp]').forEach(n => {
+        n.onclick = () => {
+          const uid = n.dataset.rp;
+          const i = picked.indexOf(uid);
+          if (i >= 0) picked.splice(i, 1);
+          else {
+            if (picked.length >= COL_TEAM_MAX) return toast(`최대 ${COL_TEAM_MAX}마리까지 고를 수 있어요`, 'warn');
+            picked.push(uid);
+          }
+          paintRows();
+          sync();
+          if (global.SFX) global.SFX.tap();
+        };
+      });
+      if (autoBtn) autoBtn.onclick = () => {
+        const wasAuto = isAutoPicked();
+        picked = wasAuto ? [] : auto.slice();
+        paintRows();
+        sync();
+        if (global.SFX) global.SFX.tap();
+        toast(wasAuto ? '선택을 모두 비웠어요 — 원하는 친구를 골라 주세요' : '추천 파티로 채웠어요', 'good', 1800);
+      };
+      sync();
+      const go = root.querySelector('#rpGo');
+      if (go) go.onclick = () => {
+        const team = orderColosseumTeam(picked.map(uid => S().findCreature(uid)).filter(Boolean));
+        if (!team.length) return toast('출전할 포켓몬을 1마리 이상 선택해 주세요', 'warn');
+        global.UI.closeModal();
+        startColosseum(team);
+      };
+      root.querySelector('#rpClose').onclick = () => global.UI.closeModal();
+    }, { tall: true });
+  }
+
+  /** pickTeam — 출전 선택 시트에서 고른 파티 (없으면 자동 편성) */
+  function startColosseum(pickTeam) {
     const ck = S().colosseumCheck();
     const p = ck.plan;
     if (!p) return toast('지금은 도전할 수 없어요', 'warn');
@@ -1257,13 +1457,17 @@
     if (!ck.ready.ok) return toast(ck.ready.reason, 'warn', 3200);
     if (!ck.team.length) return toast('출전할 포켓몬이 없어요', 'warn');
     const boss = Data.mon(p.boss);
-    const teamTxt = ck.team.map(c => Data.name(c.id)).join(' · ');
+    const picked = (pickTeam && pickTeam.length ? pickTeam : (ck.battleTeam || ck.team))
+      .filter(Boolean).slice(0, COL_TEAM_MAX);
+    if (!picked.length) return toast('출전할 포켓몬이 없어요', 'warn');
+    const teamTxt = picked.map(c => Data.name(c.id)).join(' · ');
     const sh = ck.shield || { types: [], breaker: false };
     const shTypes = (sh.types || []).map(t => PType.ko(t)).join('·');
+    const hasBreaker = !!(sh.mega && sh.on !== false && picked.some(c => c.uid === sh.mega.uid));
     const shieldLine = sh.on === false ? '🛡 오늘은 메가 쉴드가 없습니다 — 전원 자유롭게 공격할 수 있어요'
-      : (sh.breaker
+      : (hasBreaker
         ? `🛡 추천 타입 메가: ${Data.name(sh.mega.id)} — 이 친구가 쉴드를 깨고 선봉으로 나갑니다`
-        : `⚠ 메가 쉴드: 오늘 메가 진화한 포켓몬이 추천 타입(${shTypes})이 아니면 쉴드를 깰 수 없습니다`);
+        : `⚠ 메가 쉴드: 출전 파티에 추천 타입(${shTypes}) 메가가 없어 쉴드를 깰 수 없습니다`);
     (async () => {
       const ok = await global.UI.confirmBox(
         `🌀 메가 콜로세움에 도전할까요?\n` +
@@ -1279,7 +1483,7 @@
       global.BattleView.open({
         kind: 'colosseum',
         title: `메가 콜로세움 · ${boss.name}`,
-        playerTeam: ck.battleTeam || ck.team,
+        playerTeam: orderColosseumTeam(picked),
         enemySpecs: p.team.map(m => ({ species: m.species, level: m.level, hpMul: m.hpMul, boss: m.boss })),
         canCatch: false,
         canRun: false,
@@ -6469,6 +6673,7 @@
     boxFilterList, boxCardsHtml, openCandySheet, openShopBuySheet, openSellSheet, openEggSellSheet, hatchAllFlow, askSaverMode,
     openAccDex, openAccSellSheet,
     wakePartner, saverBump, saverStop, chainStop, startWild, startTrainer, startChallenge, startColosseum,
+    openColosseumEntry, orderColosseumTeam, wildReward, exploreDrop,
     farmActive, farmPause, farmResume
   };
 })(window);

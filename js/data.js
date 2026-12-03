@@ -321,24 +321,32 @@
     },
     /* ---- 17차 패치: Lv.200 시대 — 최고 난이도 다음으로 이어지는 탐험지 3곳 ----
        · 야생 레벨이 단계별로 올라가고, 그만큼 경험치(레벨 비례)도 함께 커진다.
-       · 전설·환상 등장 확률도 18% → 22% → 26% → 30% 로 조금씩 높아진다. */
+       · 전설·환상 등장 확률도 18% → 22% → 26% → 30% 로 조금씩 높아진다.
+       19차 패치(v1.0.25) — 보상은 아래 reward 표대로 '창세의 정점'에서 몇 %만 올린 고정치.
+         (야생 레벨이 높다는 이유로 코인·경험치가 2배씩 뛰지 않게 한다)
+         reward = 승리/포획 코인 · 승리/포획 경험치(평균 종족 경험치 기준)
+         · 창세의 정점 기준값: 코인 122/155 · 경험치 1,806/1,609
+         · TSSR 등급 아이템은 탐험 보상에서 나오지 않는다 */
     {
       id: 'abyss', name: '심연의 회랑', desc: '빛이 닿지 않는 깊이. 발밑에서 오래된 심장이 뛴다.',
       types: ALL_TYPES.slice(), gens: ALL_GENS.slice(), all: true,
       lv: [115, 140], unlock: 100, deco: 487, icon: '🕳️', bg: 'assets/field-cave.webp',
-      legend: true, legendChance: 0.22, tier: 4, tone: '#7f6bff'
+      legend: true, legendChance: 0.22, tier: 4, tone: '#7f6bff',
+      reward: { coins: 128, catchCoins: 163, exp: 1950, catchExp: 1740 }
     },
     {
       id: 'zenith', name: '초월의 성좌', desc: '별자리가 손에 닿는 높이. 시간이 느리게 흐른다.',
       types: ALL_TYPES.slice(), gens: ALL_GENS.slice(), all: true,
       lv: [145, 175], unlock: 125, deco: 384, icon: '🌠', bg: 'assets/field-sky.webp',
-      legend: true, legendChance: 0.26, tier: 5, tone: '#5fd7ff'
+      legend: true, legendChance: 0.26, tier: 5, tone: '#5fd7ff',
+      reward: { coins: 134, catchCoins: 170, exp: 2090, catchExp: 1870 }
     },
     {
       id: 'eternal', name: '영원의 왕좌', desc: '모든 길의 끝. 세계가 이 자리에서 숨을 고른다.',
       types: ALL_TYPES.slice(), gens: ALL_GENS.slice(), all: true,
       lv: [180, 200], unlock: 160, deco: 493, icon: '🌌', bg: 'assets/field-nightforest.webp',
-      legend: true, legendChance: 0.30, tier: 6, tone: '#ffb347'
+      legend: true, legendChance: 0.30, tier: 6, tone: '#ffb347',
+      reward: { coins: 140, catchCoins: 178, exp: 2240, catchExp: 2000 }
     }
   ];
 
@@ -406,20 +414,22 @@
       reward: { coins: 2900, exp: 2000, item: 'sun-stone', n: 1 } },
     /* ---- 17차 패치: Lv.100~200 구간 최고 난이도 3개 (챔피언 다음) ----
        · party: 출전 인원 (기본 3) — 상대 팀과 내 파티가 함께 늘어난다
-       · 보상 코인·경험치도 단계에 맞게 크게 올라간다 */
+       · 17차 당시에는 보상 코인·경험치도 단계에 맞게 크게 올렸다. (19차에서 대폭 하향) */
+    /* 19차 패치(v1.0.25) — 보상 대폭 하향: 코인은 4,000~5,000, 아이템은 경험치사탕 L 1개.
+       TSSR 등급 아이템(이로치 캡슐·특훈 왕관 등)은 이 세 배틀의 보상 테이블에서 완전히 뺐다. */
     { id: 'g_rocket', name: '로켓단 두목', gym: '로켓단 비밀기지', type: 'poison', emoji: '🚀', lv: 134,
       party: 4,
       team: [{ id: 89, lv: 130 }, { id: 110, lv: 131 }, { id: 49, lv: 133 }, { id: 149, lv: 136 }],
-      reward: { coins: 9000, exp: 7000, item: 'exp-candy-l', n: 2 } },
+      reward: { coins: 4000, exp: 7000, item: 'exp-candy-l', n: 1 } },
     { id: 'g_league', name: '사천왕', gym: '포켓몬 리그', type: 'fighting', emoji: '⚔️', lv: 165,
       party: 5,
       team: [{ id: 448, lv: 158 }, { id: 68, lv: 160 }, { id: 475, lv: 162 }, { id: 445, lv: 164 }, { id: 6, lv: 168 }],
-      reward: { coins: 22000, exp: 18000, item: 'tssr-shiny-capsule', n: 1 } },
+      reward: { coins: 4500, exp: 18000, item: 'exp-candy-l', n: 1 } },
     { id: 'g_world', name: '세계 챔피언', gym: '월드 토너먼트', type: 'dragon', emoji: '🏆', lv: 196,
       party: 6,
       team: [{ id: 130, lv: 188 }, { id: 373, lv: 190 }, { id: 376, lv: 192 }, { id: 445, lv: 194 },
              { id: 149, lv: 196 }, { id: 384, lv: 198 }],
-      reward: { coins: 45000, exp: 40000, item: 'tssr-crown', n: 1 } }
+      reward: { coins: 5000, exp: 40000, item: 'exp-candy-l', n: 1 } }
   ];
 
   /* ---------------- 레이드 ---------------- */

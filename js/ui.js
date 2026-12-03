@@ -1092,6 +1092,9 @@
       node.querySelector('#svStop').onclick = () => {
         this.stop();
         if (global.BattleView && global.BattleView._autoStop !== undefined) global.BattleView._autoStop = true;
+        /* 19차 패치 — 절전 화면을 내리면 연속 도전 자체를 끝낸다.
+           (예전에는 배틀 화면만 닫혀, 나중에 앱을 내렸다 올리면 자동 연속이 다시 시작됐다) */
+        if (global.Screens && global.Screens.chainStop) global.Screens.chainStop();
         if (global.BattleView && global.BattleView.close) global.BattleView.close();
         if (global.Screens && global.Screens.explore) { if (global.UI.Tabs) global.UI.Tabs.go('explore'); }
         toast('자동 연속 도전을 멈췄어요');
