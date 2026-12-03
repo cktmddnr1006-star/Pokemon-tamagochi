@@ -423,10 +423,18 @@
     const c = s.partner;
     const el = document.getElementById('scr-explore');
     const pLv = c ? c.lv : 1;
+    const fighter = S().explorePick();          // 20차 패치 — 직접 고른 출전 포켓몬(없으면 파트너)
+    const lead = fighter || c;
     el.innerHTML = `<div class="wrap">
       <div class="sec-head"><div><h2>탐험</h2><p>필드마다 다른 포켓몬이 살고 있어요.</p></div>
         <div class="idx">${s.stats.catches || 0} 마리 포획</div></div>
       ${dayBadgeHtml()}
+      ${lead ? `<button class="lead-pick" id="explorePick" aria-label="탐험 출전 포켓몬 바꾸기">
+        <span class="lp-art">${global.UI.imgArt(Data.artIdFor(lead), lead.shiny, lead.mega ? lead.id : 0)}</span>
+        <span class="lp-body"><b>${fighter ? '이번 탐험 출전' : '파트너로 출전 중'}</b>
+          <em>${Data.name(lead.id)} · Lv.${lead.lv} · CP ${S().cpOf(lead).cp.toLocaleString('ko-KR')}</em></span>
+        <span class="lp-go">출전 선택 ›</span>
+      </button>` : ''}
       <div class="field-grid stagger">
         ${GameData.FIELDS.map(f => {
           const locked = pLv < f.unlock;
@@ -453,16 +461,17 @@
     el.querySelectorAll('[data-field]').forEach(node => {
       node.onclick = () => {
         const f = GameData.FIELDS.find(x => x.id === node.dataset.field);
-        if (!c) return toast('파트너가 없습니다');
-        if (c.lv < f.unlock) return toast(`파트너 Lv.${f.unlock} 이상이 필요해요`);
-        if (c.needs.hp < 12) return toast('파트너가 너무 지쳐 있어요. 먼저 쉬게 해 주세요.', 'warn');
+        const who = S().explorePick() || S().s.partner;   // 20차 패치 — 고른 출전 포켓몬 기준
+        if (!who) return toast('파트너가 없습니다');
+        if (pLv < f.unlock) return toast(`파트너 Lv.${f.unlock} 이상이 필요해요`);
+        if (who.needs.hp < 12) return toast(`${Data.name(who.id)}이(가) 너무 지쳐 있어요. 먼저 쉬게 해 주세요.`, 'warn');
         /* 8차 패치 — 자고 있을 때 안내를 누르면 바로 깨우고 그 필드로 출발 */
-        if (c.asleep) {
+        if (who.asleep) {
           const go = () => {
-            wakePartner(c);
-            if (c.needs.hp < 12) return toast('파트너가 너무 지쳐 있어요. 먼저 쉬게 해 주세요.', 'warn');
+            wakePartner(who);
+            if (who.needs.hp < 12) return toast(`${Data.name(who.id)}이(가) 너무 지쳐 있어요. 먼저 쉬게 해 주세요.`, 'warn');
             if (global.SFX) global.SFX.tap();
-            toast(`${Data.name(c.id)}이(가) 개운하게 깨어났어요! ${f.name}(으)로 출발!`, 'good', 2000);
+            toast(`${Data.name(who.id)}이(가) 개운하게 깨어났어요! ${f.name}(으)로 출발!`, 'good', 2000);
             startWild(f);
           };
           toast('자고 있어요. 깨워서 출발할까요?', 'warn', 5200, { action: '깨우고 출발', onClick: go });
@@ -471,8 +480,87 @@
         startWild(f);
       };
     });
+    const pickBtn = el.querySelector('#explorePick');
+    if (pickBtn) pickBtn.onclick = () => openExplorePick();
     bindDayBadge(el);
   };
+
+  /* ======================================================================
+     20차 패치 — 탐험 출전 포켓몬 선택 버튼 (메가 콜로세움 시트와 같은 형태)
+     ====================================================================== */
+  function openExplorePick() {
+    const cur = S().explorePick();
+    const partner = S().s.partner;
+    let picked = cur ? cur.uid : (partner ? partner.uid : '');
+    const order = S().sortedBox('cp', S().allCreatures());
+    const rows = order.map((c) => {
+      const m = Data.mon(c.id);
+      if (!m) return '';
+      const cp = S().cpOf(c).cp;
+      const isP = partner && c.uid === partner.uid;
+      const on = picked === c.uid;
+      return `<button type="button" class="rp-row ${on ? 'on' : ''}${isP ? ' is-partner' : ''}" data-rp="${c.uid}" aria-pressed="${on ? 'true' : 'false'}">
+        <span class="rp-chk">${on ? '✓' : ''}</span>
+        <span class="rp-art">${global.UI.imgArt(Data.artIdFor(c), c.shiny, c.mega ? c.id : 0)}</span>
+        <span class="rp-body">
+          <span class="rp-n">${m.name}${isP ? '<em>파트너</em>' : ''}${c.mega ? '<i class="rp-mega">M</i>' : ''}</span>
+          <span class="rp-s">Lv.${c.lv} · CP ${cp.toLocaleString('ko-KR')} · ${m.types.map(t => PType.ko(t)).join('/')}</span>
+        </span>
+        <span class="rp-eff ${c.needs && c.needs.hp < 30 ? 'weak' : 'normal'}">HP ${Math.round((c.needs && c.needs.hp) || 0)}</span>
+      </button>`;
+    }).join('');
+    const html = `<div class="sheet-grip"></div>
+      <h3>🧭 탐험 출전 선택</h3>
+      <p class="sheet-sub">필드에서 만나는 포켓몬과 싸울 친구를 직접 골라요 · 고른 친구가 경험치를 받습니다</p>
+      <div class="rp-head"><b>출전 포켓몬 선택</b><span>한 마리만 출전해요</span></div>
+      <div class="rp-list" id="rpList">${rows || '<p class="sheet-sub">출전할 친구가 없어요</p>'}</div>
+      <div class="rp-foot">
+        <div class="rp-count">선택 <b id="rpCount">${picked ? 1 : 0}</b> / 1</div>
+        <div class="rp-btns">
+          <button class="btn sm ghost" id="rpAuto">파트너로</button>
+          <button class="btn sm primary" id="rpGo">이 친구로 출발</button>
+        </div>
+      </div>
+      <button class="btn ghost wide" id="rpClose" style="margin-top:8px">취소</button>`;
+    global.UI.modal(html, (root) => {
+      const countEl = root.querySelector('#rpCount');
+      const paint = () => {
+        root.querySelectorAll('[data-rp]').forEach(n => {
+          const on = picked === n.dataset.rp;
+          n.classList.toggle('on', on);
+          n.setAttribute('aria-pressed', on ? 'true' : 'false');
+          const chk = n.querySelector('.rp-chk');
+          if (chk) chk.textContent = on ? '✓' : '';
+        });
+        if (countEl) countEl.textContent = picked ? '1' : '0';
+      };
+      root.querySelectorAll('[data-rp]').forEach(n => {
+        n.onclick = () => {
+          picked = picked === n.dataset.rp ? '' : n.dataset.rp;
+          paint();
+          if (global.SFX) global.SFX.tap();
+        };
+      });
+      const autoBtn = root.querySelector('#rpAuto');
+      if (autoBtn) autoBtn.onclick = () => {
+        picked = partner ? partner.uid : '';
+        paint();
+        if (global.SFX) global.SFX.tap();
+        toast('파트너로 출전해요', 'good', 1600);
+      };
+      const go = root.querySelector('#rpGo');
+      if (go) go.onclick = () => {
+        if (!picked) return toast('출전할 포켓몬을 골라 주세요', 'warn');
+        const c = S().findCreature(picked);
+        if (!c) return toast('그 포켓몬을 찾을 수 없어요', 'warn');
+        S().setExplorePick(picked === (partner && partner.uid) ? '' : picked);
+        global.UI.closeModal();
+        Screens.explore();
+        toast(`${Data.name(c.id)}이(가) 이번 탐험 출전!`, 'good', 1800);
+      };
+      root.querySelector('#rpClose').onclick = () => global.UI.closeModal();
+    }, { tall: true });
+  }
 
   function startWild(field, o) {
     o = o || {};
@@ -480,7 +568,8 @@
     const enc = GameData.rollEncounter(field);
     S().see(enc.species);
     S().questAdd('battle', 1);
-    const partner = s.partner;
+    /* 20차 패치 — 탐험에 직접 고른 출전 포켓몬(없으면 파트너)이 싸운다 */
+    const partner = S().exploreTeam()[0] || s.partner;
     /* 7차 패치 — 이로치는 만난 순간에 판정해 배틀 그림에도 반영하고,
        전설·환상·이로치 여부를 기록해 자동 연속 도전의 자동 포획 정책에 넘긴다. */
     const kind = GameData.legendKind ? GameData.legendKind(enc.species) : '';
@@ -556,6 +645,8 @@
     const e = b.enemy.team[0];
     syncAfterBattle(b);
     const inv = S().s;
+    /* 20차 패치 — 출전한 포켓몬(직접 고른 개체일 수 있다)이 경험치를 받는다 */
+    const fighter = (b.player && b.player.team[0] && b.player.team[0].ref) || S().s.partner;
     /* 10차 패치 — 전투 중 '자동'에서 절전 모드로 들어가면 한 판으로 끝나지 않고 계속 이어진다 */
     const auto = !!(o.auto || (b && b.__autoChain));
 
@@ -569,7 +660,7 @@
       inv.stats.catches = (inv.stats.catches || 0) + 1;
       inv.stats.battles = (inv.stats.battles || 0) + 1;
       const wc = wildReward(field, mon, e, 'catch', ev);
-      const gres = grantExp([S().s.partner].filter(Boolean), wc.exp);
+      const gres = grantExp([fighter].filter(Boolean), wc.exp);
       const expGain = gres.length ? gres[0].gain : 0;
       const coins = wc.coins;
       S().addCoins(coins);
@@ -610,7 +701,7 @@
       inv.stats.battles = (inv.stats.battles || 0) + 1;
       const ev = S().dayEff();
       const ww = wildReward(field, mon, e, 'win', ev);
-      const gres = grantExp([S().s.partner].filter(Boolean), ww.exp);
+      const gres = grantExp([fighter].filter(Boolean), ww.exp);
       const expGain = gres.length ? gres[0].gain : 0;
       const coins = ww.coins;
       S().addCoins(coins);
@@ -652,7 +743,7 @@
     if (!contLose) { chainStop(); saverStop(); }
     showBattleResult({
       title: ran ? '도망쳤다' : '패배…',
-      sub: ran ? '다음에 더 강해져서 다시 만나자.' : `${S().s.partner ? Data.name(S().s.partner.id) : '파트너'}이(가) 쓰러졌다. 체력은 자동으로 회복됐어요.`,
+      sub: ran ? '다음에 더 강해져서 다시 만나자.' : `${fighter ? Data.name(fighter.id) : '파트너'}이(가) 쓰러졌다. 체력은 자동으로 회복됐어요.`,
       art: ran ? null : { id: e.id, shiny: e.shiny },
       chips: ran ? [] : [],
       note: auto ? (contLose ? '자동 연속 도전 중 · 패배해도 계속 도전합니다' : '패배로 자동 연속 도전을 멈췄어요.') : '',
@@ -679,6 +770,18 @@
     el.innerHTML = `<div class="wrap">
       <div class="sec-head"><div><h2>배틀</h2><p>상성과 레벨을 믿고 도전하세요.</p></div>
         <div class="idx">${Object.keys(cleared).length} 승</div></div>
+      ${(() => {
+        /* 20차 패치 — 배틀도 출전 포켓몬을 직접 골라 들어갈 수 있다 */
+        const picked = S().battlePickList();
+        const lead = picked.length ? picked[0] : s.partner;
+        if (!lead) return '';
+        return `<button class="lead-pick" id="battlePick" aria-label="배틀 출전 포켓몬 바꾸기">
+          <span class="lp-art">${global.UI.imgArt(Data.artIdFor(lead), lead.shiny, lead.mega ? lead.id : 0)}</span>
+          <span class="lp-body"><b>${picked.length ? `출전 ${picked.length}마리 선택됨` : '파티 자동 편성 중'}</b>
+            <em>${picked.length ? picked.map(x => Data.name(x.id)).slice(0, 4).join(' · ') + (picked.length > 4 ? ' 외' : '') : `${Data.name(lead.id)} · Lv.${lead.lv} · CP ${S().cpOf(lead).cp.toLocaleString('ko-KR')}`}</em></span>
+          <span class="lp-go">출전 선택 ›</span>
+        </button>`;
+      })()}
 
       <div class="gym-tier"><h3>체육관 관장</h3><div class="t-line"></div></div>
       ${GameData.GYMS.map((g, i) => {
@@ -707,20 +810,113 @@
         startTrainer(g, true);
       };
     });
+    const pickBtn = el.querySelector('#battlePick');
+    if (pickBtn) pickBtn.onclick = () => openBattlePick();
   };
+
+  /* ======================================================================
+     20차 패치 — 배틀(체육관·최고 난이도) 출전 포켓몬 직접 선택 (최대 6마리)
+     ====================================================================== */
+  const BATTLE_TEAM_MAX = 6;
+  function openBattlePick() {
+    const auto = teamFor(BATTLE_TEAM_MAX).map(c => c.uid);
+    const cur = S().battlePickList();
+    let picked = (cur.length ? cur.map(c => c.uid) : auto.slice(0, 3));
+    const order = S().sortedBox('cp', S().allCreatures());
+    const rows = order.map((c) => {
+      const m = Data.mon(c.id);
+      if (!m) return '';
+      const cp = S().cpOf(c).cp;
+      const isP = S().s.partner && c.uid === S().s.partner.uid;
+      const on = picked.indexOf(c.uid) >= 0;
+      return `<button type="button" class="rp-row ${on ? 'on' : ''}${isP ? ' is-partner' : ''}" data-rp="${c.uid}" aria-pressed="${on ? 'true' : 'false'}">
+        <span class="rp-chk">${on ? '✓' : ''}</span>
+        <span class="rp-art">${global.UI.imgArt(Data.artIdFor(c), c.shiny, c.mega ? c.id : 0)}</span>
+        <span class="rp-body">
+          <span class="rp-n">${m.name}${isP ? '<em>파트너</em>' : ''}${c.mega ? '<i class="rp-mega">M</i>' : ''}</span>
+          <span class="rp-s">Lv.${c.lv} · CP ${cp.toLocaleString('ko-KR')} · ${m.types.map(t => PType.ko(t)).join('/')}</span>
+        </span>
+        <span class="rp-eff ${c.needs && c.needs.hp < 30 ? 'weak' : 'normal'}">HP ${Math.round((c.needs && c.needs.hp) || 0)}</span>
+      </button>`;
+    }).join('');
+    const html = `<div class="sheet-grip"></div>
+      <h3>⚔️ 배틀 출전 선택</h3>
+      <p class="sheet-sub">체육관 관장의 파티 수만큼 앞에서부터 출전해요 (최대 ${BATTLE_TEAM_MAX}마리) · 고른 순서 그대로 내보내고, 선봉은 CP가 가장 높은 친구가 나갑니다</p>
+      <div class="rp-head"><b>출전 포켓몬 선택</b><span>최대 ${BATTLE_TEAM_MAX}마리</span></div>
+      <div class="rp-list" id="rpList">${rows || '<p class="sheet-sub">출전할 친구가 없어요</p>'}</div>
+      <div class="rp-foot">
+        <div class="rp-count">선택 <b id="rpCount">${picked.length}</b> / ${BATTLE_TEAM_MAX}</div>
+        <div class="rp-btns">
+          <button class="btn sm ghost" id="rpAuto">자동 편성</button>
+          <button class="btn sm primary" id="rpGo">이 파티로 저장</button>
+        </div>
+      </div>
+      <button class="btn ghost wide" id="rpClose" style="margin-top:8px">취소</button>`;
+    global.UI.modal(html, (root) => {
+      const countEl = root.querySelector('#rpCount');
+      const autoBtn = root.querySelector('#rpAuto');
+      const isAuto = () => picked.length === 0;
+      const paint = () => {
+        root.querySelectorAll('[data-rp]').forEach(n => {
+          const on = picked.indexOf(n.dataset.rp) >= 0;
+          n.classList.toggle('on', on);
+          n.setAttribute('aria-pressed', on ? 'true' : 'false');
+          const chk = n.querySelector('.rp-chk');
+          if (chk) chk.textContent = on ? '✓' : '';
+        });
+        if (countEl) countEl.textContent = String(picked.length);
+        if (autoBtn) {
+          autoBtn.textContent = isAuto() ? '자동 편성 중' : '자동 편성';
+          autoBtn.classList.toggle('on', isAuto());
+        }
+      };
+      root.querySelectorAll('[data-rp]').forEach(n => {
+        n.onclick = () => {
+          const uid = n.dataset.rp;
+          const i = picked.indexOf(uid);
+          if (i >= 0) picked.splice(i, 1);
+          else {
+            if (picked.length >= BATTLE_TEAM_MAX) return toast(`최대 ${BATTLE_TEAM_MAX}마리까지 고를 수 있어요`, 'warn');
+            picked.push(uid);
+          }
+          paint();
+          if (global.SFX) global.SFX.tap();
+        };
+      });
+      if (autoBtn) autoBtn.onclick = () => {
+        picked = [];
+        paint();
+        if (global.SFX) global.SFX.tap();
+        toast('자동 편성으로 돌아갔어요 — 파트너와 CP 높은 순서로 나갑니다', 'good', 2000);
+      };
+      const go = root.querySelector('#rpGo');
+      if (go) go.onclick = () => {
+        const team = picked.map(uid => S().findCreature(uid)).filter(Boolean);
+        if (team.length) S().setBattlePick(team.map(c => c.uid));
+        else S().setBattlePick([]);
+        global.UI.closeModal();
+        Screens.battle();
+        toast(team.length ? `출전 ${team.length}마리를 저장했어요` : '자동 편성으로 돌아갔어요', 'good', 1800);
+      };
+      root.querySelector('#rpClose').onclick = () => global.UI.closeModal();
+    }, { tall: true });
+  }
 
   function startTrainer(t, isGym, o) {
     o = o || {};
     const c = S().s.partner;
     if (!c) return toast('파트너가 없습니다');
-    if (c.needs.hp < 10) {
-      chainStop();
-      return toast('파트너가 너무 지쳐 있어요. 파티 전체 회복 후 도전해 주세요.', 'warn', 3000);
-    }
     /* 17차 패치 — 관장의 party(기본 3)만큼 내 파티도 함께 출전한다.
-       (세계 챔피언처럼 6마리 관장은 내 6마리와 겨룸) */
+       (세계 챔피언처럼 6마리 관장은 내 6마리와 겨룸)
+       20차 패치 — 배틀 탭에서 직접 고른 출전 목록이 있으면 그 순서대로 내보낸다. */
     const partyN = Math.max(1, Math.min(6, t.party || 3));
-    const team = S().sortTeamByCp(teamFor(partyN));   // 7차 패치 — CP 최고가 선봉
+    const picked = S().battlePickList();
+    const team = S().sortTeamByCp(picked.length ? picked.slice(0, partyN) : teamFor(partyN));   // 7차 패치 — CP 최고가 선봉
+    const lead = team[0] || c;
+    if (lead.needs && lead.needs.hp < 10) {
+      chainStop();
+      return toast(`${Data.name(lead.id)}이(가) 너무 지쳐 있어요. 파티 전체 회복 후 도전해 주세요.`, 'warn', 3000);
+    }
     // 배틀에서 마주친 상대도 도감에 '조우'로 기록된다
     (t.team || []).forEach(m => S().see(m.id));
     S().questAdd('battle', 1);
@@ -759,7 +955,8 @@
       const candy = isGym ? 'exp-candy-s' : (Math.random() < 0.35 ? 'exp-candy-s' : null);
       if (candy) S().addItem(candy, 1);
       const tr = S().addTrainerExp(Math.round(t.reward.exp / 2));
-      const exps = grantExp([S().s.partner].filter(Boolean).concat(teamFor(Math.max(1, Math.min(6, t.party || 3))).slice(1)), t.reward.exp);
+      const roster = (b.player.team || []).map(x => x.ref).filter(Boolean);
+      const exps = grantExp(roster.length ? roster : [S().s.partner].filter(Boolean), t.reward.exp);
       const expGain = exps.length ? exps[0].gain : 0;
       const lvUps = exps.filter(x => x.levels > 0);
       S().questAdd('battleWin', 1);
@@ -907,6 +1104,9 @@
       const partyN = Math.max(1, team.length);
       const tp = S().raidPassState(en.tier);
       const own = tp.passesByTier[en.tier] || 0;
+      /* 20차 패치 — 화요일 레이드 패스 50% 할인가 */
+      const passCost = S().raidPassCost(en.tier);
+      const passOff = (S().dayEff().raidPassOff || 0) > 0;
       return `<div class="raid-hero tier-${en.tier}${en.rerolled ? ' rerolled' : ''}" data-raid="${en.tier}" style="--t1:${PType.rgba(PType.color(mon.types[0]), .55)}">
         <div class="rh-top">
           <span class="raid-badge"><span class="stars">${tier.stars}</span> ${tier.label} 레이드</span>
@@ -926,12 +1126,12 @@
         </div>
         <div class="raid-pass-line"><span class="${tp.freeUsed ? 'off' : 'on'}">무료 ${tp.freeUsed ? '사용함' : '가능'}</span>
           <span>${tier.label} 패스 <b>${own}</b>장</span>
-          <span class="rp-cost">${tier.passCost}${coin()}</span></div>
+          <span class="rp-cost">${passOff ? `<s>${tier.passCost}</s> ` : ''}${passCost}${coin()}${passOff ? ' <em class="rp-off">50%↓</em>' : ''}</span></div>
         <div class="raid-cta">
           <button class="btn primary" data-go="${en.tier}">${tp.can ? '레이드 도전' : '패스 필요'}</button>
           <button class="btn ghost" data-pick="${en.tier}">출전 선택</button>
         </div>
-        <button class="btn ghost sm raid-buy" data-buy="${en.tier}">🎟 ${tier.label} 패스 구매 ${tier.passCost}${coin()}</button>
+        <button class="btn ghost sm raid-buy" data-buy="${en.tier}">🎟 ${tier.label} 패스 구매 ${passCost}${coin()}${passOff ? ' (오늘 50% 할인)' : ''}</button>
       </div>`;
     }).join('');
 
@@ -948,8 +1148,9 @@
     box.querySelectorAll('[data-buy]').forEach(n => n.onclick = async () => {
       const tier = +n.dataset.buy;
       const cfg = GameData.RAID.tiers[tier];
-      const price = cfg.passCost;
-      if (!(await global.UI.confirmBox(`${cfg.label} 레이드 패스를 ${price}코인에 구매할까요?\n(이 패스는 ${cfg.label} 레이드에만 쓸 수 있어요)`, '구매'))) return;
+      const price = S().raidPassCost(tier);
+      const offTxt = (S().dayEff().raidPassOff || 0) > 0 ? '\n(화요일 이벤트 — 원래 ' + cfg.passCost + '코인, 오늘 50% 할인)' : '';
+      if (!(await global.UI.confirmBox(`${cfg.label} 레이드 패스를 ${price}코인에 구매할까요?${offTxt}\n(이 패스는 ${cfg.label} 레이드에만 쓸 수 있어요)`, '구매'))) return;
       if (S().buyRaidPass(tier)) {
         toast(`${cfg.label} 레이드 패스를 구매했어요`, 'good');
         global.UI.syncHud();
@@ -968,9 +1169,11 @@
     if (!s.partner) return toast('파트너가 필요해요');
     const tp = S().raidPassState(tier);
     if (!tp.can) {
+      const price = S().raidPassCost(tier);
+      const offTxt = (S().dayEff().raidPassOff || 0) > 0 ? ' (화요일 50% 할인)' : '';
       const ok = await global.UI.confirmBox(
         `${cfg.label} ${Data.name(species)} 레이드에 들어가려면 ${cfg.label} 패스가 필요해요.\n\n` +
-        `해당 티어 패스 ${cfg.passCost}코인 구매 후 바로 입장할까요?`,
+        `해당 티어 패스 ${price}코인${offTxt} 구매 후 바로 입장할까요?`,
         '구매 후 입장');
       if (!ok) return;
       if (!S().buyRaidPass(tier)) return toast('코인이 부족해요', 'bad');
@@ -4264,6 +4467,24 @@
           <button class="btn sm primary" data-shop="${id}" style="margin-left:8px">구매</button>
         </div>`).join('')}
       </div>
+      ${(() => {
+        /* 20차 패치 — 🎄 크리스마스 액세서리 5종은 가챠와 여기 상점 두 곳에서 얻는다 */
+        const G = GX();
+        if (!G.ACC_XMAS_IDS || !G.ACC_XMAS_IDS.length) return '';
+        return `<div class="sec-head" style="margin-top:14px"><div><h2 style="font-size:15px">🎄 크리스마스 액세서리</h2>
+          <p>가챠에서도 나와요 · 중복 구매하면 강화 사탕으로 돌려받아요</p></div></div>
+        <div>${G.ACC_XMAS_IDS.map((id) => {
+          const a = G.ACC[id];
+          const price = G.accShopPrice(id);
+          const own = S().accCount(id);
+          return `<div class="shop-row">
+            <div class="si-ico acc-shop-ico">${a.svg}</div>
+            <div style="flex:1;min-width:0"><div class="si-name">${a.name} <span class="chip" style="font-size:9px">${a.tier}</span></div><div class="si-desc">보유 ${own}개 · ${own ? '추가 구매 시 강화 사탕 환급' : '처음 구매'}</div></div>
+            <div class="si-price">${price.toLocaleString('ko-KR')}${coin()}</div>
+            <button class="btn sm primary" data-buyacc="${id}" style="margin-left:8px">구매</button>
+          </div>`;
+        }).join('')}</div>`;
+      })()}
       <p class="hint">진화의돌은 체육관·레이드 보상으로도 얻을 수 있어요.<br>구매 버튼을 누르면 <b>수량을 골라 한 번에</b> 살 수 있어요.</p>
 
       <div class="sec-head" style="margin-top:18px"><div><h2 style="font-size:17px">아이템 판매</h2>
@@ -4290,6 +4511,27 @@
     </div>`;
 
     el.querySelectorAll('[data-shop]').forEach(n => n.onclick = () => openShopBuySheet(n.dataset.shop));
+    /* 20차 패치 — 크리스마스 액세서리 상점 구매 */
+    el.querySelectorAll('[data-buyacc]').forEach(n => n.onclick = async () => {
+      const id = n.dataset.buyacc;
+      const G = GX();
+      const a = G.ACC[id];
+      if (!a) return;
+      const price = G.accShopPrice(id);
+      const own = S().accCount(id);
+      const ok = await global.UI.confirmBox(
+        `🎄 ${a.name}을(를) ${price.toLocaleString('ko-KR')}코인에 구매할까요?\n` +
+        (own ? `이미 ${own}개 보유 중이라 새 개수를 더하고, 강화 사탕 ${G.ACC_CANDY[a.tier] || 2}개를 함께 받아요.` : '가방의 액세서리에서 포켓몬에게 착용시킬 수 있어요.'), '구매');
+      if (!ok) return;
+      if (!S().spend(price)) return toast('코인이 부족해요', 'bad');
+      const res = S().addAcc(id);
+      if (S().questAdd) S().questAdd('shop', 1);
+      global.UI.syncHud();
+      if (global.SFX) global.SFX.chime();
+      if (res && res.dup) toast(`${a.name} 중복 — ${res.candy}사탕으로 돌려받았어요`, 'good', 2600);
+      else toast(`🎄 ${a.name} 획득! 가방에서 착용할 수 있어요`, 'good', 2600);
+      Screens.bag();
+    });
     el.querySelectorAll('[data-sell]').forEach(n => n.onclick = () => openSellSheet(n.dataset.sell));
     el.querySelectorAll('[data-sellegg]').forEach(n => n.onclick = () => openEggSellSheet(n.dataset.sellegg));
     const accSellBtn = el.querySelector('#bagAccSellBtn');
@@ -4645,8 +4887,9 @@
     }
     const pays = cost.ticketHave >= cost.tickets ? `가챠 티켓 ${cost.tickets}장` : `${cost.coins.toLocaleString('ko-KR')}코인`;
     if (times >= 10) {
+      const off = S().dayEff().gachaOff || 0;
       const ok = await global.UI.confirmBox(
-        `${times}연차 가챠를 돌릴까요?\n${pays}을 사용합니다. (${times === 100 ? '20%' : '10%'} 할인)\n` +
+        `${times}연차 가챠를 돌릴까요?\n${pays}을 사용합니다. (${times === 100 ? '20%' : '10%'} 할인${off > 0 ? ` + 일요일 ${Math.round(off * 100)}% 추가 할인` : ''})\n` +
         (times === 100 ? `천장 ${Math.floor(100 / GX().PITY)}회 확정 · 결과는 요약으로 보여드려요.` : 'SR 이상 1개 확정 · 30회 천장 카운트도 함께 올라갑니다.'), `${times}연차`);
       if (!ok) return;
     }
@@ -4891,6 +5134,7 @@
         <button class="gx-link" id="gxRates">📊 배출 확률표</button>
         <button class="gx-link" id="gxAccs">🎀 액세서리 도감</button>
       </div>
+      ${S().dayEff().gachaOff > 0 ? `<div class="gx-off" id="gxDayOff">🌿 일요일 이벤트 — 가챠 <b>${Math.round(S().dayEff().gachaOff * 100)}% 추가 할인</b> 적용 중</div>` : ''}
       ${accUn ? `<div class="acc-unlock-line" id="accUnlockLine">🎀 액세서리 <b>${accUn.baseCount + accUn.unlocked}/${accUn.allCount}</b> 해금 · 매주 5종 자동 해금${accUn.nextAt ? ` · 다음 ${accUn.nextAt} +${accUn.nextCount}종` : ' · 모두 해금!'}</div>` : ''}
       ${accUn && accUn.allUnlocked ? `<div class="acc-unlock-banner" id="accAllUnlocked">✨ 모든 주간 액세서리가 해금되었어요! 새 액세서리를 추가해 달라고 피클에게 말씀해 주세요.</div>` : ''}
 
@@ -4956,20 +5200,32 @@
       Screens.gacha();
     };
 
-    // 실시간 카운트다운
+    // 실시간 카운트다운 (20차 패치 — 화면이 숨겨졌거나 가챠 탭이 아니면 건드리지 않는다)
+    const timerNodes = {};
+    el.querySelectorAll('[data-left]').forEach(n => { timerNodes[n.dataset.left] = n; });
     every(1000, () => {
+      if (document.hidden) return;
+      if (global.UI.Tabs && global.UI.Tabs.current !== 'gacha') return;
       const nowSlots = S().hatchSlotsView();
+      if (!nowSlots.some(Boolean)) return;          // 알이 없으면 계산·DOM 접근도 하지 않는다
+      let readyNow = false;
       nowSlots.forEach((sl) => {
         if (!sl) return;
-        const node = el.querySelector(`[data-left="${sl.uid}"]`);
-        if (node) node.textContent = sl.ready ? '부화 준비 완료!' : G.fmtTime(sl.left);
-        const host = el.querySelector(`[data-uid="${sl.uid}"]`);
-        if (host && sl.ready && !host.classList.contains('ready')) {
-          Screens.gacha();
-          if (global.SFX) global.SFX.chime();
-          toast('🥚 알이 부화할 준비가 되었어요!', 'good', 2600);
+        const node = timerNodes[sl.uid] || el.querySelector(`[data-left="${sl.uid}"]`);
+        if (node && node.textContent !== (sl.ready ? '부화 준비 완료!' : G.fmtTime(sl.left))) {
+          node.textContent = sl.ready ? '부화 준비 완료!' : G.fmtTime(sl.left);
+        }
+        if (sl.ready) {
+          const host = el.querySelector(`[data-uid="${sl.uid}"]`);
+          if (host && !host.classList.contains('ready')) readyNow = true;
         }
       });
+      /* 부화가 막 끝난 알이 있으면 한 번만 다시 그리고 알린다 */
+      if (readyNow) {
+        Screens.gacha();
+        if (global.SFX) global.SFX.chime();
+        toast('🥚 알이 부화할 준비가 되었어요!', 'good', 2600);
+      }
     });
   };
 

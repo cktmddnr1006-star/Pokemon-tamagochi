@@ -676,7 +676,8 @@
     const careRes = S.tickNeeds(carep, Date.now());
     ok(careRes.care && careRes.care.on, '컨디션 최상 판정 (포만감·기분·친밀도 70+)');
     const perH = Math.max(10, Math.round(S.expNext(20) * 0.10));
-    eq(careRes.careExp, perH * 2, '2시간 경과 = 시간당(다음 레벨 경험치 10%) × 2');
+    /* 20차 패치 — 월요일은 모든 콘텐츠(돌보기 포함) 경험치 2배라 시간당 실제 지급량(expPerHour)으로 비교 */
+    eq(careRes.careExp, S.careState(carep).expPerHour * 2, '2시간 경과 = 시간당(다음 레벨 경험치 10%) × 2');
     ok(perH >= 100, '레벨 20의 시간당 자동 경험치가 기존 45보다 큼', perH);
     const lowp = S.creature(1, { level: 20 });
     lowp.needs = { full: 40, mood: 40, clean: 40, hp: 40, love: 40 };
@@ -881,7 +882,7 @@
     eq(S.careState(S.s.partner).basePerHour, baseCare, '시간당 = 다음 레벨 경험치의 10%');
     eq(S.careState(S.s.partner).expPerHour, baseCare * 2, '일요일 자동 경험치 2배');
     GC.setClock(dayAt(23));
-    eq(S.careState(S.s.partner).expPerHour, baseCare, '월요일은 기본 자동 경험치');
+    eq(S.careState(S.s.partner).expPerHour, baseCare * 2, '월요일은 모든 콘텐츠 경험치 2배(돌보기 포함)');
     eq(GC.shopPrice(1000, 'poke-ball', dayAt(29)), 800, '일요일 상점 20% 할인');
     eq(GC.shopPrice(1000, 'poke-ball', dayAt(23)), 1000, '월요일은 정가');
     eq(GC.shopPrice(1000, 'exp-candy-m', dayAt(26)), 800, '목요일 사탕 할인');
@@ -1275,9 +1276,15 @@
     S.s.trainer.coins = 20000;
     ok(S.unlockHatchSlot().ok && S.hatchSlots() === 4, '4칸 확장');
     eq(S.hatchSlotCost(), 4000, '5칸 확장 비용');
-    ok(S.unlockHatchSlot().ok && S.hatchSlots() === 5, '5칸 확장 (최대 5칸)');
-    eq(S.hatchSlotCost(), 0, '최대 5칸이면 비용 0');
-    ok(!S.unlockHatchSlot().ok, '최대 5칸');
+    S.s.trainer.coins = 200000;
+    ok(S.unlockHatchSlot().ok && S.hatchSlots() === 5, '5칸 확장');
+    /* 20차 패치 — 6~10칸까지 확장 (단계별 비용) */
+    [6000, 8500, 11500, 15000, 20000].forEach((cost, i) => {
+      eq(S.hatchSlotCost(), cost, `${6 + i}칸 확장 비용`);
+      ok(S.unlockHatchSlot().ok && S.hatchSlots() === 6 + i, `${6 + i}칸 확장`);
+    });
+    eq(S.hatchSlotCost(), 0, '최대 10칸이면 비용 0');
+    ok(!S.unlockHatchSlot().ok, '최대 10칸');
 
     // 실시간 계산 — 스페셜 알 60분
     const hEntry = S.hatchery().list[0];
@@ -1512,7 +1519,7 @@
     t3.lastTick = Date.now() - 3 * 3600 * 1000;
     const per3 = S.careState(t3).basePerHour;
     const r3 = S.tickNeeds(t3, Date.now());
-    eq(r3.careExp, per3 * 3, '3시간 = 시간당 × 3');
+    eq(r3.careExp, S.careState(t3).expPerHour * 3, '3시간 = 시간당 × 3');
     const off = S.creature(1, { level: 20 });
     off.needs = { full: 45, mood: 45, clean: 45, hp: 45, love: 45 };
     off.lastTick = Date.now() - 3600 * 1000;
@@ -1654,10 +1661,10 @@
     const atDec = Date.parse('2026-12-01T12:00:00+09:00');   // 30일 ≈ 4주
     const atJan = Date.parse('2027-01-01T12:00:00+09:00');   // 61일 ≈ 8주
     eq(GX2.accWeeksElapsed(atNov), 2, '2026-11-15 = 2주 경과');
-    eq(GX2.unlockedAccIds(atBase).length, 10, '기준일 = 기본 10종');
-    eq(GX2.unlockedAccIds(atNov).length, 20, '2주 → +10종');
-    eq(GX2.unlockedAccIds(atDec).length, 30, '4주 → +20종');
-    eq(GX2.unlockedAccIds(atJan).length, 50, '8주 → +40종');
+    eq(GX2.unlockedAccIds(atBase).length, 10 + GX2.ACC_XMAS_IDS.length, '기준일 = 기본 10종 + 크리스마스 5종');
+    eq(GX2.unlockedAccIds(atNov).length, 20 + GX2.ACC_XMAS_IDS.length, '2주 → +10종');
+    eq(GX2.unlockedAccIds(atDec).length, 30 + GX2.ACC_XMAS_IDS.length, '4주 → +20종');
+    eq(GX2.unlockedAccIds(atJan).length, 50 + GX2.ACC_XMAS_IDS.length, '8주 → +40종');
     ok(!GX2.isAccUnlocked(GX2.ACC_MONTHLY_IDS[0], atBase), '기준일엔 첫 주간 액세서리 잠김');
     ok(GX2.isAccUnlocked(GX2.ACC_MONTHLY_IDS[0], atNov), '2주 지나면 첫 5종 해금');
     ok(GX2.isAccUnlocked(GX2.ACC_MONTHLY_IDS[9], atNov), '2주 = 10종까지');
@@ -3727,20 +3734,21 @@
     eq(attendBad, 0, '28일 모두 코인 보상이 있다');
     let attendGrow = true;
     for (let d = 1; d <= 28; d++) {
-      if (GC.attendReward(0, d).coins < 600 + d * 150) attendGrow = false;
+      if (GC.attendReward(0, d).coins < 10000 + d * 150) attendGrow = false;
     }
-    ok(attendGrow, '날마다 기본 코인(600+150×일) 이상을 준다', attendCoins.join(','));
+    ok(attendGrow, '날마다 기본 코인(10,000+150×일) 이상을 준다', attendCoins.join(','));
     ok(attendCoins[6] > attendCoins[5] && attendCoins[13] > attendCoins[12] && attendCoins[20] > attendCoins[19],
        '마일스톤 날은 앞날보다 확실히 크다(7·14·21일)');
     ok(attendCandy.every(v => v > 0), '평소 날짜에도 포켓몬 사탕이 붙는다', attendCandy.join(','));
     ok(attendDust.every(v => v > 0), '평소 날짜에도 별의모래가 붙는다', attendDust.join(','));
     const a1 = GC.attendReward(0, 1), a7 = GC.attendReward(0, 7), a28 = GC.attendReward(0, 28);
-    eq(a1.coins, 750, '1일차 코인 750');
-    eq(a1.items.length, 2, '1일차는 사탕 2 · 별의모래 60 두 가지');
-    ok(a7.coins >= 5600, '7일 마일스톤 코인 5,600 이상', a7.coins);
+    /* 20차 패치 — 매일 기본 보상 상향: 코인 10,000+ · 포켓몬 사탕 20+ · 별의모래 500+ */
+    eq(a1.coins, 10150, '1일차 코인 10,150');
+    eq(a1.items.length, 2, '1일차는 사탕 20 · 별의모래 500 두 가지');
+    ok(a7.coins >= 8000, '7일 마일스톤 코인 8,000 이상', a7.coins);
     eq(a7.tickets, 1, '7일 마일스톤 가챠 티켓 1장');
     ok(a7.items.some(x => x[0] === 'great-ball') && a7.items.some(x => x[0] === 'poke-candy'), '7일 마일스톤에 슈퍼볼·사탕');
-    ok(a28.coins >= 34000, '28일 완주 코인 34,000 이상', a28.coins);
+    ok(a28.coins >= 40000, '28일 완주 코인 40,000 이상', a28.coins);
     eq(a28.tickets + a7.tickets, 1, '28일에는 티켓을 또 주지 않는다(가챠 티켓은 마일스톤만)');
     ok(a28.items.some(x => x[0] === 'tssr-crown'), '28일 완주 대단한 특훈 왕관');
     ok(!a28.items.some(x => x[0] === 'master-ball'), '28일 완주 마스터볼 제거');
@@ -3752,7 +3760,7 @@
     const claim = S.attendClaim();
     ok(claim.ok !== false, '출석 수령 성공');
     const claimed = S.s.trainer.coins - beforeCoins;
-    ok(claimed >= 750, '출석 1일차 코인 750 이상 지급', claimed);
+    ok(claimed >= 10000, '출석 1일차 코인 10,000 이상 지급', claimed);
     note('출석 코인: ' + attendCoins.join(','));
 
     /* ---------------- CP 기준 중복 정리 ---------------- */
@@ -4387,12 +4395,12 @@
       const main18 = S.creature(25, { level: 80, shiny: false });
       main18.enhance = 10;
       S.s.partner = main18;
-      const fodderLv = [50, 5, 30, 60, 70].map(lv => S.creature(25, { level: lv, shiny: false }));
-      const keepPartner = S.creature(25, { level: 1, shiny: false });
-      const keepFav = S.creature(25, { level: 1, shiny: false }); keepFav.fav = true;
-      const keepShiny = S.creature(25, { level: 1, shiny: true });
+      const fodderLv = [50, 5, 30, 60, 70].map(lv => S.creature(25, { level: lv, shiny: false, iv: [8, 8, 8, 8, 8, 8] }));
+      const keepPartner = S.creature(25, { level: 1, shiny: false, iv: [8, 8, 8, 8, 8, 8] });
+      const keepFav = S.creature(25, { level: 1, shiny: false, iv: [8, 8, 8, 8, 8, 8] }); keepFav.fav = true;
+      const keepShiny = S.creature(25, { level: 1, shiny: true, iv: [8, 8, 8, 8, 8, 8] });
       const keepSSS = S.creature(25, { level: 1, iv: [31, 31, 31, 31, 31, 31], shiny: false });
-      const other = S.creature(6, { level: 1, shiny: false });
+      const other = S.creature(6, { level: 1, shiny: false, iv: [8, 8, 8, 8, 8, 8] });
       S.s.box = fodderLv.concat([keepFav, keepShiny, keepSSS, other]);
       /* 파트너와 같은 종이 박스에 하나 더 있어도 파트너는 재료가 아니다 */
       const st18 = S.enhanceState(main18);
@@ -4405,7 +4413,7 @@
       ok(S.s.box.some(c => c.uid === keepFav.uid) && S.s.box.some(c => c.uid === keepShiny.uid) && S.s.box.some(c => c.uid === keepSSS.uid), '즐겨찾기·이로치·SSS 보존');
       ok(S.s.box.some(c => c.uid === other.uid), '다른 종 보존');
       /* 15→20 — 같은 종 3마리 + 사탕 500 + 별의모래 10,000 */
-      for (let i = 0; i < 3; i++) S.s.box.push(S.creature(25, { level: 10, shiny: false }));
+      for (let i = 0; i < 3; i++) S.s.box.push(S.creature(25, { level: 10, shiny: false, iv: [8, 8, 8, 8, 8, 8] }));
       const candyBefore18 = S.itemCount('poke-candy');
       const dustBefore18 = S.itemCount('stardust');
       const r15 = S.enhanceMany(main18, 1);
@@ -4417,6 +4425,113 @@
       const blocked18 = S.enhanceMany(main18, 1);
       ok(!blocked18.ok && main18.enhance === 16, '같은 종 재료가 없으면 강화 불가');
     }
+
+    /* ==================================================================
+       40. 20차 패치 — 발열·부화 10칸·출석 상향·일/월/화 이벤트·출전 선택·크리스마스 액세서리
+       ================================================================== */
+    group('20차 패치');
+    /* --- 부화장치 10칸 --- */
+    eq(S.HATCH_SLOT_MAX, 10, '부화장치 최대 10칸');
+    eq(S.HATCH_SLOT_COSTS.length, 9, '1→10칸 확장 비용 9단계');
+    ok(S.HATCH_SLOT_COSTS.every((v, i) => i === 0 || v > S.HATCH_SLOT_COSTS[i - 1]), '확장 비용은 단계마다 증가');
+    S.reset(); S.s = S.defaults();
+    S.s.hatch = { slots: 5, list: [] };
+    S.normalizePatch3();
+    eq(S.hatchSlots(), 5, '저장된 5칸 그대로 유지');
+
+    /* --- 일일 출석부 상향: 매일 코인 1만 · 사탕 20 · 별의모래 500 --- */
+    for (let d = 1; d <= 28; d++) {
+      const r = GC.attendReward(5, d);
+      const cnt = (id) => (r.items.find(x => x[0] === id) || [0, 0])[1];
+      ok(r.coins >= 10000, `${d}일차 코인 10,000 이상`, r.coins);
+      ok(cnt('poke-candy') >= 20, `${d}일차 포켓몬 사탕 20개 이상`, cnt('poke-candy'));
+      ok(cnt('stardust') >= 500, `${d}일차 별의모래 500개 이상`, cnt('stardust'));
+    }
+    const tot20 = GC.attendTotal(5);
+    ok(tot20.coins > 400000, '한 달 출석 코인 총합 40만 이상', tot20.coins);
+    ok(tot20.items['poke-candy'] >= 700, '한 달 포켓몬 사탕 700개 이상', tot20.items['poke-candy']);
+    ok(tot20.items['stardust'] >= 20000, '한 달 별의모래 2만 이상', tot20.items['stardust']);
+
+    /* --- 일요일 가챠 20% 추가 할인 --- */
+    eq(evSun.eff.gachaOff, 0.20, '일요일 가챠 20% 추가 할인 효과');
+    GC.setClock(dayAt(29));
+    const gcSun = S.gachaCost(1);
+    eq(gcSun.coins, 96, '일요일 1회 뽑기 120 → 96코인');
+    eq(S.gachaCost(10).coins, 864, '일요일 10연차 1,080 → 864코인');
+    eq(S.gachaCost(100).coins, 7680, '일요일 100연차 9,600 → 7,680코인');
+    GC.setClock(dayAt(23));
+    eq(S.gachaCost(1).coins, 120, '월요일은 정가');
+    eq(S.gachaCost(1).off, 0, '월요일은 가챠 할인 없음');
+
+    /* --- 월요일 모든 콘텐츠 경험치 2배 (돌보기 포함) --- */
+    eq(evMon.eff.expMul, 2, '월요일 경험치 2배');
+    S.reset(); S.s = S.defaults();
+    const mon20 = S.creature(1, { level: 30 });
+    mon20.needs = { full: 95, mood: 95, clean: 90, hp: 95, love: 95 };
+    S.s.partner = mon20;
+    GC.setClock(dayAt(23));
+    eq(S.careState(mon20).expPerHour, S.careState(mon20).basePerHour * 2, '월요일 돌보기 자동 경험치 2배');
+    GC.setClock(dayAt(25));
+    eq(S.careState(mon20).expPerHour, S.careState(mon20).basePerHour, '수요일은 기본');
+
+    /* --- 화요일 레이드 패스 50% 할인 --- */
+    eq(evTue.eff.raidPassOff, 0.50, '화요일 레이드 패스 50% 할인 효과');
+    GC.setClock(dayAt(24));
+    eq(S.raidPassCost(1), Math.round(GameData.RAID.tiers[1].passCost * 0.5), '화요일 1성 패스 반값');
+    eq(S.raidPassCost(5), Math.round(GameData.RAID.tiers[5].passCost * 0.5), '화요일 5성 패스 반값');
+    S.reset(); S.s = S.defaults();
+    S.s.trainer.coins = 100000;
+    const pBefore = S.s.trainer.coins;
+    ok(S.buyRaidPass(3), '화요일 패스 구매 성공');
+    eq(pBefore - S.s.trainer.coins, S.raidPassCost(3), '화요일에는 할인가로 결제');
+    GC.setClock(dayAt(23));
+    eq(S.raidPassCost(3), GameData.RAID.tiers[3].passCost, '월요일은 정가');
+    const p2 = S.s.trainer.coins;
+    ok(S.buyRaidPass(3), '월요일 패스 구매');
+    eq(p2 - S.s.trainer.coins, GameData.RAID.tiers[3].passCost, '월요일은 정가 결제');
+
+    /* --- 탐험 · 배틀 출전 포켓몬 직접 선택 --- */
+    S.reset(); S.s = S.defaults();
+    const pickP = S.creature(1, { level: 20 });
+    const pickB = S.creature(4, { level: 40 });
+    S.s.partner = pickP; S.s.box = [pickB];
+    eq(S.explorePick(), null, '처음엔 탐험 직접 선택 없음');
+    eq(S.exploreTeam()[0].uid, pickP.uid, '기본은 파트너가 탐험에 나간다');
+    S.setExplorePick(pickB.uid);
+    eq(S.exploreTeam()[0].uid, pickB.uid, '고른 포켓몬이 탐험에 나간다');
+    S.setExplorePick('nope');
+    eq(S.explorePick(), null, '없는 개체를 고르면 자동으로 해제');
+    eq(S.exploreTeam()[0].uid, pickP.uid, '해제되면 다시 파트너');
+    eq(S.battlePickList().length, 0, '처음엔 배틀 직접 선택 없음');
+    S.setBattlePick([pickB.uid, pickP.uid]);
+    eq(S.battlePickList().map(c => c.uid).join(','), pickB.uid + ',' + pickP.uid, '배틀 출전 순서 저장');
+    S.s.box = [];
+    eq(S.battlePickList().length, 1, '놓아준 개체는 목록에서 빠진다');
+    eq(S.s.battlePick.join(','), pickP.uid, '빠진 개체는 세이브에서도 정리');
+    S.setBattlePick([]);
+    eq(S.s.battlePick.length, 0, '자동 편성으로 되돌리기');
+
+    /* --- 🎄 크리스마스 액세서리 5종 --- */
+    eq(GA.ACC_XMAS_IDS.length, 5, '크리스마스 액세서리 5종');
+    eq(new Set(GA.ACC_XMAS_IDS).size, 5, '크리스마스 id 중복 없음');
+    ok(GA.ACC_XMAS_IDS.every(id => !GA.ACC_BASE_IDS.includes(id) && !GA.ACC_MONTHLY_IDS.includes(id)), '기존 목록과 겹치지 않음');
+    ok(GA.ACC_XMAS_IDS.every(id => GA.ACC[id] && GA.ACC[id].xmas === true), '모두 xmas 표시');
+    ok(GA.ACC_XMAS_IDS.every(id => !!GA.ACC[id].svg && GA.ACC[id].svg.indexOf('<svg') === 0), '5종 모두 SVG 아트 보유');
+    ok(GA.ACC_XMAS_IDS.every(id => GA.isAccUnlocked(id, dayAt(23))), '받으면 바로 사용 가능');
+    ok(GA.unlockedAccIds(dayAt(23)).includes(GA.ACC_XMAS_IDS[0]), '가챠 해금 목록에 포함');
+    ok(GA.ACC_XMAS_IDS.every(id => GA.accShopPrice(id) > 0), '상점 가격이 모두 책정');
+    eq(new Set(GA.ACC_XMAS_IDS.map(id => GA.ACC[id].name)).size, 5, '이름도 모두 다름');
+    ok(GA.ACC_XMAS_IDS.some(id => GA.ACC[id].back), '뒤에 깔리는 망토 포함');
+    ['R', 'SR', 'SSR'].forEach((r) => {
+      const pool = GA.gachaPool(r, dayAt(23)).filter(x => x.kind === 'acc' && x.id.indexOf('xmas-') === 0);
+      ok(pool.length > 0, `가챠 ${r} 풀에 크리스마스 액세서리`);
+    });
+    S.reset(); S.s = S.defaults();
+    const xres = S.addAcc('xmas-snowtiara', 1);
+    ok(xres.ok && S.hasAcc('xmas-snowtiara'), '크리스마스 액세서리 획득');
+    ok(S.addAcc('xmas-snowtiara', 1).dup === true, '중복 획득은 중복 처리');
+    ok(GA.accOverlay('xmas-twinklecape').indexOf('acc-back') >= 0, '망토는 몸 뒤에 깔린다');
+    ok(GA.accOverlay('xmas-wreath').indexOf('acc-sticker') >= 0, '리스는 앞에 붙는다');
 
     return R;
 

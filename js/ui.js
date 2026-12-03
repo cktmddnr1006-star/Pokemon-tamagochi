@@ -637,7 +637,7 @@
       S().cdSet('spin_play');
       cc.needs.mood = S().clamp(cc.needs.mood + 2.4, 0, 100);
       cc.needs.love = S().clamp(cc.needs.love + 1.6, 0, 100);
-      S().addExp(cc, 2);
+      S().addExp(cc, careGain(2));
       S().save();
       const bubble = el.querySelector('#bubble');
       if (bubble) {
@@ -775,23 +775,37 @@
 
   function startHomeTicker(el) {
     clearInterval(homeTimer);
+    /* 20차 패치 — 발열 절감: 매초 querySelectorAll 하지 않고,
+       ① 처음 한 번만 노드를 찾아 캐시  ② 값이 실제로 바뀰 때만 DOM에 쓴다. */
+    let needNodes = null;
+    let cdNodes = [];
     homeTimer = setInterval(() => {
       if (document.hidden) return;              // 백그라운드에서는 UI 갱신을 멈춘다
       if (Tabs.current !== 'home') return;
+      try { if (document.body.classList.contains('saver-mode')) return; } catch (e) { /* 무시 */ }
       const c = S().s.partner;
       if (!c) return;
-      // 표시 중인 수치만 부드럽게 갱신
+      if (!needNodes) {
+        needNodes = Array.from(el.querySelectorAll('.need')).map(n => ({
+          node: n, bar: n.querySelector('.bar > i'), val: n.querySelector('.n-val'), last: -1
+        }));
+        cdNodes = Array.from(el.querySelectorAll('[data-cd]'));
+      }
+      // 표시 중인 수치만 (바뀐 값만) 부드럽게 갱신
       NEEDS.forEach((k, i) => {
+        const st = needNodes[i];
+        if (!st) return;
         const v = Math.round(c.needs[k]);
-        const nodes = el.querySelectorAll('.need');
-        const node = nodes[i];
-        if (!node) return;
-        node.querySelector('.bar > i').style.width = v + '%';
-        node.querySelector('.n-val').textContent = v;
-        node.classList.toggle('low', v < 25);
+        if (v === st.last) return;
+        st.last = v;
+        if (st.bar) st.bar.style.width = v + '%';
+        if (st.val) st.val.textContent = v;
+        st.node.classList.toggle('low', v < 25);
       });
-      el.querySelectorAll('[data-cd]').forEach(n => {
+      cdNodes.forEach(n => {
+        if (!n.parentNode) return;
         const a = ACTIONS.find(x => x.id === n.dataset.cd);
+        if (!a) return;
         const left = S().cdLeft('act_' + a.id, a.cd);
         if (!left) { n.parentElement.classList.remove('off'); n.remove(); }
         else n.textContent = fmtSec(left);
@@ -802,6 +816,13 @@
   function fmtSec(sec) {
     if (sec >= 60) return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
     return sec + '초';
+  }
+
+  /** 20차 패치 — 돌보기 경험치도 월요일 '모든 콘텐츠 경험치 2배'를 적용한다 */
+  function careGain(n) {
+    let mul = 1;
+    try { mul = (S().dayEff && S().dayEff().expMul) || 1; } catch (e) { mul = 1; }
+    return Math.max(1, Math.round(n * mul));
   }
 
   function hexToRgb(hex) {
@@ -817,7 +838,7 @@
     if (!left) {
       c.needs.love = S().clamp(c.needs.love + 1, 0, 100);
       c.needs.mood = S().clamp(c.needs.mood + 0.8, 0, 100);
-      S().addExp(c, 1);
+      S().addExp(c, careGain(1));
       S().cdSet('tap_pet');
       S().save();
     }
@@ -838,7 +859,7 @@
       if (c.needs.full >= 98) { toast('이미 배가 부른 것 같아요'); return; }
       c.needs.full = S().clamp(c.needs.full + 24, 0, 100);
       c.needs.hp = S().clamp(c.needs.hp + 5, 0, 100);
-      S().addExp(c, 9);
+      S().addExp(c, careGain(9));
       msg = '냠냠! 맛있어!'; fx = 'star';
     } else if (id === 'berry') {
       const has = S().itemCount('oran-berry') > 0;
@@ -848,12 +869,12 @@
         c.needs.full = S().clamp(c.needs.full + 20, 0, 100);
         c.needs.hp = S().clamp(c.needs.hp + 12, 0, 100);
         c.needs.mood = S().clamp(c.needs.mood + 4, 0, 100);
-        S().addExp(c, 12);
+        S().addExp(c, careGain(12));
         msg = '달콤한 나무열매! 기운이 나!';
       } else {
         c.needs.full = S().clamp(c.needs.full + 11, 0, 100);
         c.needs.mood = S().clamp(c.needs.mood + 5, 0, 100);
-        S().addExp(c, 5);
+        S().addExp(c, careGain(5));
         msg = '들풀에서 찾은 열매… 맛은 그럭저럭!';
       }
       fx = 'star';
@@ -861,26 +882,26 @@
       c.needs.love = S().clamp(c.needs.love + 7, 0, 100);
       c.needs.mood = S().clamp(c.needs.mood + 6, 0, 100);
       c.needs.clean = S().clamp(c.needs.clean - 1, 0, 100);
-      S().addExp(c, 5);
+      S().addExp(c, careGain(5));
       msg = '기분이 좋아! 조금 더 가까워진 것 같아.';
     } else if (id === 'play') {
       c.needs.mood = S().clamp(c.needs.mood + 17, 0, 100);
       c.needs.love = S().clamp(c.needs.love + 8, 0, 100);
       c.needs.hp = S().clamp(c.needs.hp - 4, 0, 100);
       c.needs.full = S().clamp(c.needs.full - 4, 0, 100);
-      S().addExp(c, 14);
+      S().addExp(c, careGain(14));
       msg = '정말 재밌었어! 다음에 또 놀자!'; fx = 'note';
     } else if (id === 'wash') {
       c.needs.clean = S().clamp(c.needs.clean + 34, 0, 100);
       c.needs.mood = S().clamp(c.needs.mood + 3, 0, 100);
-      S().addExp(c, 7);
+      S().addExp(c, careGain(7));
       msg = '뽀득뽀득! 기분까지 상쾌해졌어.'; fx = 'bubble';
     } else if (id === 'clean') {
       if (c.needs.clean >= 95) { toast('이미 깨끗해요'); return; }
       c.needs.clean = S().clamp(c.needs.clean + 14, 0, 100);
       c.needs.mood = S().clamp(c.needs.mood + 5, 0, 100);
       c.needs.love = S().clamp(c.needs.love + 2, 0, 100);
-      S().addExp(c, 6);
+      S().addExp(c, careGain(6));
       msg = '우리 집이 반짝반짝해졌어!'; fx = 'spark';
     } else if (id === 'sleep') {
       c.asleep = !c.asleep;
@@ -892,7 +913,7 @@
         c.needs.hp = S().clamp(c.needs.hp + 12, 0, 100);
         msg = '잘 잤어! 개운해!';
       }
-      S().addExp(c, 4);
+      S().addExp(c, careGain(4));
     } else if (id === 'evolve') {
       return evolveFlow(c, el);
     }
@@ -1033,6 +1054,7 @@
       if (this.on) return;
       this.on = true;
       document.body.classList.add('saver-mode');
+      document.body.classList.add('saver-on');    // 20차 패치 — 배경 무한 애니메이션 정지용
       /* 13차 패치 — ❄️ 초절전이면 절전 화면도 애니메이션·자장가·잦은 갱신 없이 간다 */
       this.ultra = document.body.classList.contains('ultra-power');
       this.cache = {};
@@ -1060,7 +1082,7 @@
         <div class="sv-mid">
           <div class="sv-pet sleep" data-sleep="${sid}">${art}<span class="sv-zzz">z<small>z</small><i>Z</i></span></div>
           <div class="sv-name">💤 ${sleepName}가 새근새근 자고 있어요</div>
-          <div class="sv-sleepbgm">${this.ultra ? '❄️ 초절전 — 연출·소리를 꺼습니다'
+          <div class="sv-sleepbgm">${this.ultra ? '❄️ 초절전 — 연출·소리를 껐습니다'
             : (s.settings && s.settings.bgm === false) ? '배경음악 꺼짐'
             : (S().ecoBattleSfx && !S().ecoBattleSfx()) ? '🎵 포근한 자장가가 흐릅니다 · 전투음 꺼짐'
             : '🎵 포근한 자장가가 흐릅니다'}</div>
@@ -1109,6 +1131,7 @@
       this.ultra = false;
       this.cache = {};
       document.body.classList.remove('saver-mode');
+      document.body.classList.remove('saver-on');
       if (this.timer) { clearInterval(this.timer); this.timer = 0; }
       if (this.node && this.node.parentNode) this.node.parentNode.removeChild(this.node);
       this.node = null;

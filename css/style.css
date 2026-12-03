@@ -54,7 +54,9 @@ img{display:block;-webkit-user-drag:none;user-select:none}
     linear-gradient(180deg,#070810 0%,#0a0c17 45%,#07080f 100%);
   transition:background .9s var(--ease);
 }
-.blob{position:absolute;border-radius:50%;filter:blur(70px);opacity:.5;mix-blend-mode:screen;will-change:transform}
+.blob{position:absolute;border-radius:50%;opacity:.5;mix-blend-mode:screen}
+/* 20차 패치 — 발열: 60vmax 원에 filter:blur(70px)를 걸면 iOS가 매 프레임 큰 오프스크린 버퍼를
+   다시 만든다. radial-gradient 가 이미 투명으로 사라지므로 블러 없이도 같은 그림이 나온다. */
 .b1{width:60vmax;height:60vmax;left:-22vmax;top:-18vmax;
   background:radial-gradient(circle at 35% 35%, rgba(var(--accent-rgb),.55), transparent 65%);
   animation:drift1 34s ease-in-out infinite}
@@ -261,6 +263,9 @@ body.saver-mode .particles,body.saver-mode .p-confetti{display:none!important}
   --psize:min(42vw,176px);perspective:1600px;perspective-origin:50% 50%;touch-action:pan-y}
 .partner img{width:var(--psize);height:var(--psize);object-fit:contain;
   filter:drop-shadow(0 24px 30px rgba(0,0,0,.6)) drop-shadow(0 0 26px rgba(var(--accent-rgb),.45))}
+/* 20차 패치 — 기본(절전)에서는 그림자를 한 겹만 — 움직이는 GIF 에 filter 두 겹은 프레임마다 재계산된다 */
+body.low-power .partner img{filter:drop-shadow(0 20px 26px rgba(0,0,0,.62))}
+body.low-power .partner.shiny img{filter:drop-shadow(0 20px 26px rgba(0,0,0,.62)) drop-shadow(0 0 18px rgba(255,226,140,.55))}
 .partner.petting{animation:petBounce .5s var(--spring)}
 @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
 @keyframes petBounce{0%{transform:scale(1)}35%{transform:scale(1.07) rotate(-2deg)}70%{transform:scale(.98) rotate(1deg)}100%{transform:scale(1)}}
@@ -282,7 +287,7 @@ body.saver-mode .particles,body.saver-mode .p-confetti{display:none!important}
 .spin-3d{position:relative;width:100%;height:100%;
   transform-style:preserve-3d;-webkit-transform-style:preserve-3d;
   transform-origin:50% 50%;-webkit-transform-origin:50% 50%;
-  will-change:transform;transform:rotateY(0deg)}
+  transform:rotateY(0deg)}
 .spin-bob{position:absolute;inset:0;transform-style:preserve-3d;-webkit-transform-style:preserve-3d;
   transform-origin:50% 50%}
 .spin-3d img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;
@@ -725,7 +730,7 @@ body.saver-mode .particles,body.saver-mode .p-confetti{display:none!important}
 .detail-art .bd-spin{position:relative;width:min(58vw,210px);height:min(58vw,210px);
   transform-style:preserve-3d;-webkit-transform-style:preserve-3d;
   transform-origin:50% 50%;-webkit-transform-origin:50% 50%;
-  will-change:transform;transform:rotateY(0deg)}
+  transform:rotateY(0deg)}
 .detail-art .bd-spin img{position:absolute;left:0;top:0;width:100%;height:100%;max-width:none;max-height:none;
   object-fit:contain;object-position:center center;
   transform-origin:50% 50%;-webkit-transform-origin:50% 50%;
@@ -2571,6 +2576,13 @@ body.no-bgfx .efx-rays, body.no-bgfx .efx-rings i{animation:none !important}
 .raid-pass-line .off{color:#ffb86b}
 .raid-pass-line b{color:#fff;font-size:12px}
 .raid-pass-line .rp-cost{margin-left:auto;color:#ffe7a3;font-weight:900}
+.raid-pass-line .rp-cost s{color:var(--ink-mute);font-weight:700;font-size:10.5px}
+.raid-pass-line .rp-cost .rp-off{font-style:normal;font-size:9px;font-weight:900;color:#0b2a14;
+  background:linear-gradient(135deg,#7dffb0,#4ade80);padding:1px 5px;border-radius:6px;margin-left:2px}
+/* 20차 패치 — 일요일 가챠 추가 할인 안내 */
+.gx-off{margin:8px 0 2px;padding:8px 11px;border-radius:12px;font-size:11.5px;font-weight:800;text-align:center;
+  color:#d8ffe8;background:rgba(125,255,176,.1);border:1px solid rgba(125,255,176,.3)}
+.gx-off b{color:#7dffb0}
 .raid-buy{width:100%;margin-top:7px;font-size:11px}
 .reroll-tag{display:inline-block;margin-left:6px;font-size:8.5px;font-weight:900;padding:1px 5px;border-radius:6px;
   color:#2a1c04;background:linear-gradient(135deg,#ffe17a,#ffbf4d);vertical-align:middle}
@@ -2758,6 +2770,16 @@ body.saver-mode #battleLayer *,
 body.saver-mode #modalLayer *{
   animation-play-state:paused !important;
 }
+/* 20차 패치 — 절전(saver-on)·앱이 가려졌을 때(app-hidden)는 배경 무한 애니메이션을 아예 끈다 */
+body.saver-on .aurora .blob,
+body.saver-on .aurora #stars i,
+body.saver-on .ring,
+body.app-hidden .aurora .blob,
+body.app-hidden .aurora #stars i,
+body.app-hidden .ring{
+  animation:none !important;
+}
+body.saver-on #stars i,body.app-hidden #stars i{opacity:.5}
 body.saver-mode .aurora,
 body.saver-mode #fx{display:none !important}
 body.saver-mode{background:#000}
@@ -2782,6 +2804,13 @@ body.low-power .b-new{
 }
 body.low-power .aurora{opacity:.62}
 body.low-power .gx-layer{-webkit-backdrop-filter:none;backdrop-filter:none}
+/* 20차 패치 — 발열: 시트·모달·결과창의 backdrop-filter 블러를 기본(절전)에서 걷어낸다 */
+body.low-power .modal-layer,
+body.low-power .tc-layer,
+body.low-power .pv-result,
+body.low-power .gx-layer{
+  -webkit-backdrop-filter:none !important;backdrop-filter:none !important;
+}
 body.low-power .ring.r1,body.low-power .ring.r2{box-shadow:none}
 body.low-power .acc-aura::before{opacity:.45}
 /* 절전 화면의 자장가 표시 */
@@ -3232,3 +3261,22 @@ body.ultra-power .co-ball.shake1{animation:coWobble .34s ease-in-out 1 both !imp
 body.ultra-power .co-ball.caught{animation:coCaught .5s ease-out both !important}
 body.ultra-power .co-ball.break{animation:coBreak .45s ease-out forwards !important}
 body.ultra-power .co-mon.return{animation:coReturn .44s ease-out !important}
+
+/* ==========================================================================
+   20차 패치 — 탐험 · 배틀 출전 포켓몬 선택 버튼 (홈의 파트너 카드와 같은 톤)
+   ========================================================================== */
+.lead-pick{display:flex;align-items:center;gap:9px;width:100%;margin:2px 0 10px;padding:8px 10px;
+  border-radius:16px;text-align:left;background:linear-gradient(135deg,rgba(124,156,255,.14),rgba(168,107,255,.08));
+  border:1px solid rgba(150,175,255,.28);transition:transform .16s var(--spring),border-color .2s}
+.lead-pick:active{transform:scale(.985)}
+.lead-pick .lp-art{width:42px;height:42px;flex:0 0 auto;display:grid;place-items:center;border-radius:12px;background:rgba(255,255,255,.07)}
+.lead-pick .lp-art img{width:42px;height:42px;object-fit:contain}
+.lead-pick .lp-body{flex:1 1 auto;min-width:0;display:grid;gap:1px}
+.lead-pick .lp-body b{font-size:12px;font-weight:900;color:#e5ecff}
+.lead-pick .lp-body em{font-style:normal;font-size:10.5px;font-weight:700;color:#a9b6d6;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lead-pick .lp-go{flex:0 0 auto;font-size:11px;font-weight:900;color:#a8c4ff}
+
+/* 20차 패치 — 가방 상점의 크리스마스 액세서리 아이콘 */
+.shop-row .acc-shop-ico{display:grid;place-items:center;overflow:hidden}
+.shop-row .acc-shop-ico svg{width:26px;height:26px;overflow:visible}

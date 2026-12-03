@@ -1193,18 +1193,18 @@ def main():
     for need in ["NET_FIRST_RE", "networkFirst", "cache: 'no-store'", "AbortController"]:
         if need not in sw18:
             p18_bad.append("sw.js Network-First " + need + " 누락")
-    if "const VERSION = 'v1.0.25'" not in sw18:
-        p18_bad.append("sw.js VERSION v1.0.25 아님")
+    if "const VERSION = 'v1.0.26'" not in sw18:
+        p18_bad.append("sw.js VERSION v1.0.26 아님")
     if "updateViaCache: 'none'" not in app18 or "reg.update()" not in app18:
         p18_bad.append("app.js SW 즉시 업데이트 누락")
     # (6) 버전 · 문서
-    if CURV != "v1.0.25":
-        p18_bad.append("현재 버전이 v1.0.25 아님 (%s)" % CURV)
+    if CURV != "v1.0.26":
+        p18_bad.append("현재 버전이 v1.0.26 아님 (%s)" % CURV)
     if html12.count("?v=" + CURN) < 12:
         p18_bad.append("index.html ?v=%s 링크 부족" % CURN)
     if "19차 패치 (v1.0.25)" not in readme18:
         p18_bad.append("README.md 19차 패치 설명 누락")
-    if "19차 패치" not in guide18 or "v1.0.25" not in guide18:
+    if "19차 패치" not in guide18:
         p18_bad.append("사용법_Mac.md 19차 패치 안내 누락")
     print("  18차 항목:", "모두 확인" if not p18_bad else "문제 " + ", ".join(p18_bad))
     if p18_bad:
@@ -1235,6 +1235,90 @@ def main():
     print("  19차 항목:", "모두 확인" if not p19_bad else "문제 " + ", ".join(p19_bad))
     if p19_bad:
         missing.append("19차 정적 검사")
+
+    # ---- 20차 패치 정적 검사 (발열 최적화 · 절전 오타 · 부화 10칸 · 출석 상향 · 출전 선택 · 일/월/화 이벤트 · 크리스마스 액세서리) ----
+    print("[20차 패치 정적 검사]")
+    p20_bad = []
+    css20 = read("css/style.css")
+    ui20 = read("js/ui.js")
+    scr20 = read("js/screens.js")
+    st20 = read("js/state.js")
+    ct20 = read("js/content.js")
+    ga20 = read("js/gacha.js")
+    # (1) 발열 최적화 — 배경 블러 제거 · 절전/숨김 시 무한 애니메이션 정지 · 모달 블러 제거 · will-change 정리
+    if ".blob{position:absolute;border-radius:50%;opacity:.5;mix-blend-mode:screen}" not in css20:
+        p20_bad.append("style.css .blob 블러 제거 누락")
+    for need in ["body.saver-on .aurora .blob", "body.app-hidden .aurora .blob",
+                 "body.low-power .modal-layer", "body.low-power .partner img"]:
+        if need not in css20:
+            p20_bad.append("style.css " + need + " 누락")
+    if "will-change:transform;transform:rotateY(0deg)" in css20:
+        p20_bad.append("style.css spin-3d will-change 정리 누락")
+    for need in ["saver-on", "careGain", "needNodes"]:
+        if need not in ui20:
+            p20_bad.append("ui.js " + need + " 누락")
+    if "if (global.UI.Tabs && global.UI.Tabs.current !== 'gacha') return;" not in scr20:
+        p20_bad.append("screens.js 부화 카운트다운 탭 가드 누락")
+    if "if (v === st.last) return;" not in ui20:
+        p20_bad.append("ui.js 홈 티커 바뀐 값만 갱신 누락")
+    # (2) 절전 모드 오타
+    if "꺼습니다" in ui20 or "꺼습니다" in scr20 or "꺼습니다" in ct20:
+        p20_bad.append("'꺼습니다' 오타가 남아 있음")
+    if "연출·소리를 껐습니다" not in ui20:
+        p20_bad.append("ui.js 절전 화면 '껐습니다' 문구 누락")
+    # (3) 부화장치 10칸
+    for need in ["HATCH_SLOT_MAX: 10", "HATCH_SLOT_COSTS: [700, 1500, 2500, 4000, 6000, 8500, 11500, 15000, 20000]",
+                 "clamp(h.slots || 1, 1, 10)"]:
+        if need not in st20:
+            p20_bad.append("state.js " + need + " 누락")
+    if st20.count("clamp(h.slots || 1, 1, 10)") < 2:
+        p20_bad.append("state.js 슬롯 상한 10 상향이 모든 정규화에 적용되지 않음")
+    # (4) 일일 출석부 상향
+    for need in ["coins: 10000 + d * 150", "['poke-candy', 20 + week * 2]", "['stardust', 500 + week * 100]",
+                 "out.coins += 8000", "out.coins += 15000", "out.coins += 25000", "out.coins += 50000"]:
+        if need not in ct20:
+            p20_bad.append("content.js 출석 보상 " + need + " 누락")
+    # (5) 탐험·배틀 출전 선택
+    for need in ["openExplorePick", "openBattlePick", "id=\"explorePick\"", "id=\"battlePick\"", "class=\"lead-pick\""]:
+        if need not in scr20:
+            p20_bad.append("screens.js " + need + " 누락")
+    for need in ["explorePick(at)", "exploreTeam()", "battlePickList()", "setBattlePick("]:
+        if need not in st20:
+            p20_bad.append("state.js " + need + " 누락")
+    if "const partner = S().exploreTeam()[0] || s.partner;" not in scr20:
+        p20_bad.append("screens.js 탐험 출전 개체 적용 누락")
+    # (6) 요일 이벤트 — 일요일 가챠 20% · 월요일 모든 콘텐츠 경험치 2배 · 화요일 레이드 패스 50%
+    for need in ["gachaOff: 0.20", "raidPassOff: 0.50", "모든 콘텐츠 경험치 2배"]:
+        if need not in ct20:
+            p20_bad.append("content.js " + need + " 누락")
+    if "const off = Math.min(0.9, Math.max(0, this.dayEff(at).gachaOff || 0));" not in st20:
+        p20_bad.append("state.js 가챠 할인 계산 누락")
+    if "raidPassCost(tier, at)" not in st20 or "this.dayEff(at).raidPassOff" not in st20:
+        p20_bad.append("state.js 레이드 패스 할인가 누락")
+    if "const expMul = eff.expMul || 1;" not in st20:
+        p20_bad.append("state.js 돌보기 경험치 2배(expMul) 누락")
+    if "(ev.expMul || 1)" not in scr20:
+        p20_bad.append("screens.js 배틀·레이드·탐험 경험치 2배 누락")
+    # (7) 크리스마스 액세서리 5종
+    for need in ["xmas-wreath", "xmas-candycane", "xmas-rudolph", "xmas-snowtiara", "xmas-twinklecape",
+                 "const ACC_XMAS_IDS", "accShopPrice"]:
+        if need not in ga20:
+            p20_bad.append("gacha.js 크리스마스 액세서리 " + need + " 누락")
+    if "data-buyacc" not in scr20 or "크리스마스 액세서리" not in scr20:
+        p20_bad.append("screens.js 크리스마스 액세서리 상점 누락")
+    # (8) 버전 · 문서
+    if f"const VERSION = '{CURV}'" not in read("sw.js"):
+        p20_bad.append("sw.js VERSION %s 아님" % CURV)
+    if html12.count("?v=" + CURN) < 12:
+        p20_bad.append("index.html ?v=%s 링크 부족" % CURN)
+    if "20차 패치 (v1.0.26)" not in read("README.md"):
+        p20_bad.append("README.md 20차 패치 설명 누락")
+    g20 = read("사용법_Mac.md")
+    if "20차 패치" not in g20 or "v1.0.26" not in g20:
+        p20_bad.append("사용법_Mac.md 20차 패치 안내 누락")
+    print("  20차 항목:", "모두 확인" if not p20_bad else "문제 " + ", ".join(p20_bad))
+    if p20_bad:
+        missing.append("20차 정적 검사")
 
     # ---- 7차 패치: 절전 모드 수면 이미지 (스타팅 27 + 피카추·이부이 = 29종, 1장 = 1마리) ----
     import hashlib

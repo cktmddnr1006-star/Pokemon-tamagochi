@@ -5304,9 +5304,9 @@ def main():
             check(after100["total"] - before100["total"] == 100, "100연차 누적 +100")
             page.locator("#gxOkay").click()
             page.wait_for_timeout(500)
-            # 부화장치를 5칸까지
+            # 부화장치를 최대 칸까지 (20차 패치 — 최대 10칸)
             slots_before = page.evaluate("() => State.hatchSlots()")
-            for _ in range(6):
+            for _ in range(12):
                 if not page.locator("#hatchUnlock").count():
                     break
                 page.locator("#hatchUnlock").click()
@@ -5316,10 +5316,10 @@ def main():
                 page.wait_for_timeout(500)
             slots_after = page.evaluate("""() => ({ slots: State.hatchSlots(), max: State.HATCH_SLOT_MAX,
                 cells: document.querySelectorAll('.hatch-grid .hatch-slot').length })""")
-            check(slots_after["max"] == 5 and slots_after["slots"] == 5, f"부화장치 최대 5칸 ({slots_before}→{slots_after['slots']})")
-            check(slots_after["cells"] == 5, f"부화장치 칸 5개 표시 ({slots_after['cells']})")
-            check(page.locator("#hatchUnlock").count() == 0, "5칸이면 확장 버튼 숨김")
-            page.screenshot(path=os.path.join(SHOTS, "118-hatch-5.png"), full_page=True)
+            check(slots_after["max"] == 10 and slots_after["slots"] == 10, f"부화장치 최대 10칸 ({slots_before}→{slots_after['slots']})")
+            check(slots_after["cells"] == 10, f"부화장치 칸 10개 표시 ({slots_after['cells']})")
+            check(page.locator("#hatchUnlock").count() == 0, "10칸이면 확장 버튼 숨김")
+            page.screenshot(path=os.path.join(SHOTS, "118-hatch-10.png"), full_page=True)
 
             # ---- 레이드: 메가 콜로세움 카드 · 10성 챌린지 ----
             page.locator('.tab[data-tab="raid"]').click()

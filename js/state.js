@@ -121,15 +121,18 @@
     const cfg = careCfg();
     const n = c && c.needs;
     const on = !!(n && n.full >= cfg.threshold && n.mood >= cfg.threshold && n.love >= cfg.threshold);
-    // 일요일 이벤트: 시간 경과 자동 경험치 2배
-    const dayMul = global.GameContent ? (global.GameContent.eff().careMul || 1) : 1;
+    /* 일요일 이벤트: 시간 경과 자동 경험치 2배 · 20차 패치 월요일: 모든 콘텐츠(돌보기 포함) 경험치 2배 */
+    const eff = global.GameContent ? global.GameContent.eff() : {};
+    const dayMul = eff.careMul || 1;
+    const expMul = eff.expMul || 1;
     const base = careExpPerHour(c, cfg);
     return {
       on,
       threshold: cfg.threshold,
       dayMul: dayMul,
+      expMul: expMul,
       basePerHour: base,
-      expPerHour: on ? Math.round(base * dayMul) : 0,
+      expPerHour: on ? Math.round(base * dayMul * expMul) : 0,
       battleBonus: on ? cfg.battleBonus : 0
     };
   }
@@ -635,6 +638,8 @@
         accs: {},
         eggs: [],
         hatch: { slots: 1, list: [] },
+        explorePick: '',                // 20차 패치 — 탐험에 데려갈 포켓몬 uid ('' = 파트너)
+        battlePick: [],                 // 20차 패치 — 배틀 출전 직접 선택 uid 목록 ([] = 자동 편성)
         favTabs: []                    // 7차 패치 — 즐겨찾기 사용자 탭 [{id,name}]
       };
     },
@@ -693,6 +698,10 @@
       if (!this.s.bgFarm.at) { this.s.bgFarm.on = false; this.s.bgFarm.rest = 0; }
       if (src.boxFilter !== 'mega') this.s.boxFilter = '';
       this.s.attend = Object.assign({ month: '', n: 0, last: '' }, src.attend || {});
+      /* 20차 패치 — 탐험·배틀 출전 직접 선택 (예전 세이브에는 없음) */
+      if (typeof this.s.explorePick !== 'string') this.s.explorePick = '';
+      if (!Array.isArray(this.s.battlePick)) this.s.battlePick = [];
+      this.s.battlePick = this.s.battlePick.filter(u => typeof u === 'string').slice(0, 6);
       if (src.quests && typeof src.quests === 'object' && src.quests.items) this.s.quests = src.quests;
       this.normalizeCreatures();
       this.normalizeFavTabs();
@@ -933,7 +942,7 @@
       s.eggs = s.eggs.filter(eggOk3);
       const h = s.hatch && typeof s.hatch === 'object' ? s.hatch : {};
       s.hatch = {
-        slots: clamp(h.slots || 1, 1, 5),
+        slots: clamp(h.slots || 1, 1, 10),
         list: Array.isArray(h.list) ? h.list.filter(eggOk3) : []
       };
       s.hatch.list = s.hatch.list.slice(0, s.hatch.slots);
@@ -978,7 +987,7 @@
       const eggOk = (e) => e && (e.kind === 'normal' || e.kind === 'rare' || (global.Gacha ? !!global.Gacha.EGGS[e.kind] : true));
       s.eggs = s.eggs.filter(eggOk);
       const h = s.hatch && typeof s.hatch === 'object' ? s.hatch : {};
-      s.hatch = { slots: clamp(h.slots || 1, 1, 5), list: Array.isArray(h.list) ? h.list.filter(eggOk) : [] };
+      s.hatch = { slots: clamp(h.slots || 1, 1, 10), list: Array.isArray(h.list) ? h.list.filter(eggOk) : [] };
       s.hatch.list = s.hatch.list.slice(0, s.hatch.slots);
     },
 
@@ -1364,11 +1373,18 @@
       }
       return null;
     },
-    /** 해당 티어 패스 구매 (기본 가격 = 티어 고정가) */
-    buyRaidPass(tier, cost) {
+    /** 해당 티어 패스 가격 — 20차 패치: 화요일은 요일 이벤트로 50% 할인 */
+    raidPassCost(tier, at) {
       const t = Number(tier) || 3;
       const cfg = GameData.RAID.tiers[t] || GameData.RAID.tiers[3];
-      const c = (cost === undefined || cost === null) ? cfg.passCost : cost;
+      const base = cfg.passCost || 0;
+      const off = Math.min(0.9, Math.max(0, this.dayEff(at).raidPassOff || 0));
+      return Math.max(1, Math.round(base * (1 - off)));
+    },
+    /** 해당 티어 패스 구매 (기본 가격 = 티어 고정가, 화요일 50% 할인) */
+    buyRaidPass(tier, cost) {
+      const t = Number(tier) || 3;
+      const c = (cost === undefined || cost === null) ? this.raidPassCost(t) : cost;
       if (!this.spend(c)) return false;
       const p = this._passes();
       p[t] = Math.max(0, p[t] || 0) + 1;
@@ -2201,6 +2217,44 @@
     },
 
     /* ==================================================================
+       20차 패치 — 탐험 · 배틀 출전 포켓몬 직접 선택
+         · 저장 위치: s.explorePick(uid 1마리) · s.battlePick(uid 최대 6마리)
+         · 놓아준 개체·없는 개체는 자동으로 목록에서 빠지고, 비면 자동 편성으로 돌아간다.
+       ================================================================== */
+    /** 탐험에 데려갈 포켓몬 (직접 고른 개체 · 없으면 null) */
+    explorePick(at) {
+      const uid = this.s.explorePick;
+      if (!uid) return null;
+      const c = this.findCreature(uid);
+      if (!c) { this.s.explorePick = ''; return null; }
+      return c;
+    },
+    setExplorePick(uid) {
+      this.s.explorePick = uid || '';
+      this.save();
+      return this.explorePick();
+    },
+    /** 탐험 출전 목록 — 고른 개체 또는 파트너 */
+    exploreTeam() {
+      const c = this.explorePick();
+      if (c) return [c];
+      return [this.s.partner].filter(Boolean);
+    },
+    /** 배틀(트레이너·체육관) 직접 고른 출전 목록 — 빈 배열이면 자동 편성 */
+    battlePickList() {
+      const uids = Array.isArray(this.s.battlePick) ? this.s.battlePick : [];
+      const list = uids.map(uid => this.findCreature(uid)).filter(Boolean);
+      /* 놓아준 개체가 섞여 있으면 실제 목록으로 정리해 둔다 */
+      if (list.length !== uids.length) this.s.battlePick = list.map(c => c.uid);
+      return list;
+    },
+    setBattlePick(uids) {
+      this.s.battlePick = (uids || []).slice(0, 6);
+      this.save();
+      return this.battlePickList();
+    },
+
+    /* ==================================================================
        스페셜 챌린지 (7성 제한전)
        ================================================================== */
     challengeState(at) {
@@ -2502,11 +2556,14 @@
       return g.tickets;
     },
     /** n회 뽑기에 필요한 비용과 보유 자원 (1 · 10 · 100연차) */
-    gachaCost(n) {
+    gachaCost(n, at) {
       const G = global.Gacha;
       const times = n === 100 ? 100 : (n === 10 ? 10 : 1);
-      const coins = times === 100 ? (G.PRICE.hundred || 9600) : (times === 10 ? G.PRICE.ten : G.PRICE.one);
-      return { n: times, coins: coins, tickets: times, have: this.s.trainer.coins || 0, ticketHave: this.ticketCount() };
+      const base = times === 100 ? (G.PRICE.hundred || 9600) : (times === 10 ? G.PRICE.ten : G.PRICE.one);
+      /* 20차 패치 — 일요일 이벤트: 가챠 20% 추가 할인 (10·100연차 자체 할인에 더해진다) */
+      const off = Math.min(0.9, Math.max(0, this.dayEff(at).gachaOff || 0));
+      const coins = off > 0 ? Math.max(1, Math.round(base * (1 - off))) : base;
+      return { n: times, coins: coins, base: base, off: off, tickets: times, have: this.s.trainer.coins || 0, ticketHave: this.ticketCount() };
     },
     canPull(n) {
       const c = this.gachaCost(n);
@@ -2765,18 +2822,18 @@
     },
 
     /* ---- 부화장치 ---- */
-    /** 부화장치 최대 칸 (5차 패치: 3 → 5) */
-    HATCH_SLOT_MAX: 5,
-    HATCH_SLOT_COSTS: [700, 1500, 2500, 4000],
+    /** 부화장치 최대 칸 (20차 패치: 5 → 10) */
+    HATCH_SLOT_MAX: 10,
+    HATCH_SLOT_COSTS: [700, 1500, 2500, 4000, 6000, 8500, 11500, 15000, 20000],
     hatchery() {
       if (!this.s.hatch || typeof this.s.hatch !== 'object') this.s.hatch = { slots: 1, list: [] };
       const h = this.s.hatch;
-      h.slots = clamp(h.slots || 1, 1, 5);
+      h.slots = clamp(h.slots || 1, 1, 10);
       if (!Array.isArray(h.list)) h.list = [];
       return h;
     },
     hatchSlots() { return this.hatchery().slots; },
-    /** 다음 칸 확장 비용 (최대 5칸이면 0) */
+    /** 다음 칸 확장 비용 (최대 10칸이면 0) */
     hatchSlotCost() {
       const slots = this.hatchSlots();
       if (slots >= this.HATCH_SLOT_MAX) return 0;

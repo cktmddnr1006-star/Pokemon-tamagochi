@@ -114,19 +114,19 @@
      ====================================================================== */
   const WEEK = [
     {
-      wd: 0, day: '일요일', icon: '🌿', title: '돌보기 회복 · 자동 경험치 2배',
-      lines: ['잠자는 동안 체력 회복 2배', '시간 경과 자동 경험치 2배', '상점 · 사탕 20% 할인'],
-      eff: { careMul: 2, healMul: 2, shopOff: 0.20, candyOff: 0.20 }
+      wd: 0, day: '일요일', icon: '🌿', title: '돌보기 회복 · 자동 경험치 2배 · 가챠 할인',
+      lines: ['잠자는 동안 체력 회복 2배', '시간 경과 자동 경험치 2배', '상점 · 사탕 20% 할인', '가챠 20% 추가 할인'],
+      eff: { careMul: 2, healMul: 2, shopOff: 0.20, candyOff: 0.20, gachaOff: 0.20 }
     },
     {
-      wd: 1, day: '월요일', icon: '⚔️', title: '배틀 경험치 2배',
-      lines: ['모든 배틀(야생·트레이너·레이드) 경험치 2배'],
+      wd: 1, day: '월요일', icon: '⚔️', title: '모든 콘텐츠 경험치 2배',
+      lines: ['배틀 · 레이드 · 메가 콜로세움 · 탐험 · 체육관 · 돌보기까지 경험치 2배'],
       eff: { expMul: 2 }
     },
     {
-      wd: 2, day: '화요일', icon: '🎟️', title: '무료 레이드 패스 2장',
-      lines: ['접속하면 레이드 패스 2장 지급', '메가 콜로세움 코인 1.5배'],
-      eff: { freePasses: 2, raidCoinMul: 1.5 }
+      wd: 2, day: '화요일', icon: '🎟️', title: '레이드 패스 50% 할인 · 무료 패스 2장',
+      lines: ['레이드 패스 구매 50% 할인', '접속하면 3성 레이드 패스 2장 지급', '메가 콜로세움 코인 1.5배'],
+      eff: { freePasses: 2, raidCoinMul: 1.5, raidPassOff: 0.50 }
     },
     {
       wd: 3, day: '수요일', icon: '⚪', title: '야생 포획률 1.25배 · 볼 드랍 2배',
@@ -152,7 +152,9 @@
 
   const EFF_DEFAULT = {
     expMul: 1, catchMul: 1, ballDropMul: 1, shinyMul: 1, coinMul: 1, raidCoinMul: 1,
-    releaseMul: 1, careMul: 1, healMul: 1, shopOff: 0, candyOff: 0, freePasses: 0
+    releaseMul: 1, careMul: 1, healMul: 1, shopOff: 0, candyOff: 0, freePasses: 0,
+    /* 20차 패치 — 일요일 가챠 20% 추가 할인 · 화요일 레이드 패스 50% 할인 */
+    gachaOff: 0, raidPassOff: 0
   };
 
   /** 오늘(KST)의 요일 이벤트 */
@@ -310,43 +312,40 @@
 
   /**
    * 출석 d일차 보상 (월별로 구성이 다르다)
-   *  12차 패치 — 강화 0→10단계 총비용이 코인 50만·사탕 500·별의모래 1만으로 오른 만큼
-   *  한 달 출석부 보상도 전반적으로 크게 올렸다 (코인 약 5.4배 · 강화 사탕·별의모래 대폭 상향).
-   *    · 하루 기본 코인 600 + 150d (1일차 750 … 28일차 4,800)
-   *    · 7·14·21일 마일스톤: 코인 +4,000 / +8,000 / +14,000 · 레이드 패스 1/2/3장
-   *    · 28일 완주: 코인 +30,000 · 대단한 특훈 왕관 · 강화 사탕 40 · 별의모래 2,000 · 이달의 전설
-   *    · 18차 패치 — 마스터볼을 모든 보상에서 빼고, 같은 TSSR 등급인 특훈 왕관으로 대체했다.
+   *  20차 패치 — 매일 기본 보상을 크게 올렸다 (요청: 코인 10,000 · 포켓몬 사탕 20 · 별의모래 500 이상).
+   *    · 매일 기본: 코인 10,000 + 150d (1일차 10,150 … 28일차 14,200)
+   *      · 포켓몬 강화 사탕 20 + 주차마다 +2 (1주 20 / 2주 22 / 3주 24 / 4주 26)
+   *      · 별의모래 500 + 주차마다 +100 (1주 500 / 2주 600 / 3주 700 / 4주 800)
+   *    · 7·14·21일 마일스톤: 코인 +8,000 / +15,000 / +25,000 · 레이드 패스 1/2/3장 · 사탕·별의모래 추가
+   *    · 28일 완주: 코인 +50,000 · 대단한 특훈 왕관 · 사탕 +60 · 별의모래 +2,000 · 이달의 전설
+   *   (12차 패치에서 올린 마일스톤 보너스는 그대로 두고 그 위에 더했다.)
    */
   function attendReward(mi, day) {
     const M = monthInfo(mi);
     const d = clamp(day || 1, 1, ATTEND_DAYS);
-    const out = { day: d, coins: 600 + d * 150, items: [], creature: null, month: M.m, milestone: ATTEND_MILESTONES.indexOf(d) >= 0, tickets: 0 };
-    /* 평소 날짜 — 강화에 바로 쓰는 포켓몬사탕 + 별의모래 */
-    if (d <= 6) out.items.push(['poke-candy', 2], ['stardust', 60]);
+    const week = Math.floor((d - 1) / 7);            // 0·1·2·3주차
+    const out = { day: d, coins: 10000 + d * 150, items: [], creature: null, month: M.m, milestone: ATTEND_MILESTONES.indexOf(d) >= 0, tickets: 0 };
+    /* 매일 기본 — 강화에 바로 쓰는 포켓몬사탕 + 별의모래 */
+    out.items.push(['poke-candy', 20 + week * 2], ['stardust', 500 + week * 100]);
+    if (d >= 22 && d <= 27 && d % 3 === 0) out.items.push(['exp-candy-l', 1]);
     if (d === 7) {
-      out.coins += 4000;
-      out.tickets = 1;
-      out.items.push(['great-ball', 5], ['exp-candy-m', 2], ['poke-candy', 10], ['stardust', 250], M.bonus);
-    }
-    if (d >= 8 && d <= 13) out.items.push(['poke-candy', 3], ['stardust', 80]);
-    if (d === 14) {
       out.coins += 8000;
+      out.tickets = 1;
+      out.items.push(['great-ball', 5], ['exp-candy-m', 2], ['poke-candy', 10], ['stardust', 200], M.bonus);
+    }
+    if (d === 14) {
+      out.coins += 15000;
       out.tickets = 2;
-      out.items.push(['hyper-ball', 5], ['exp-candy-m', 3], ['rare-candy', 2], ['poke-candy', 15], ['stardust', 450], M.bonus);
+      out.items.push(['hyper-ball', 5], ['exp-candy-m', 3], ['rare-candy', 2], ['poke-candy', 20], ['stardust', 400], M.bonus);
     }
-    if (d >= 15 && d <= 20) out.items.push(['poke-candy', 4], ['stardust', 100]);
     if (d === 21) {
-      out.coins += 14000;
+      out.coins += 25000;
       out.tickets = 3;
-      out.items.push(['rare-candy', 3], ['exp-candy-l', 2], ['poke-candy', 25], ['stardust', 800], M.bonus);
-    }
-    if (d >= 22 && d <= 27) {
-      out.items.push(['poke-candy', 5], ['stardust', 120]);
-      if (d % 3 === 0) out.items.push(['exp-candy-l', 1]);
+      out.items.push(['rare-candy', 3], ['exp-candy-l', 2], ['poke-candy', 30], ['stardust', 700], M.bonus);
     }
     if (d === ATTEND_DAYS) {
-      out.coins += 30000;
-      out.items.push(['tssr-crown', 1], ['exp-candy-l', 3], ['poke-candy', 40], ['stardust', 2000], M.bonus);
+      out.coins += 50000;
+      out.items.push(['tssr-crown', 1], ['exp-candy-l', 3], ['poke-candy', 60], ['stardust', 2000], M.bonus);
       out.creature = M.legend;
     }
     return out;

@@ -133,6 +133,51 @@
       id: 'rainbow', name: '무지개 오라', tier: 'SSR', aura: 'rainbow', w: 130
     }
   };
+
+  /* ======================================================================
+     20차 패치 — 🎄 크리스마스 한정 액세서리 5종
+       · 기존 10종·주간 해금 93종과 겹치지 않는 새 디자인 5종(부위도 모두 다르다).
+       · 해금: 받는 즉시 사용 가능(xmas) · 가챠 R/SR/SSR 풀과 가방 상점에서 얻는다.
+       · 그라디언트 id 충돌을 피하려고 단색 + 스트로크만 쓴다(다른 액세서리와 같은 규칙).
+     ====================================================================== */
+  const XMAS_ACC = {
+    'xmas-wreath': {
+      name: '크리스마스 리스', tier: 'R', x: 0, y: 12, w: 42, color: '#2f9e58',
+      svg: '<svg viewBox="0 0 120 120"><circle cx="60" cy="56" r="34" fill="none" stroke="#2f9e58" stroke-width="15"/><circle cx="60" cy="56" r="34" fill="none" stroke="#7bd39a" stroke-width="15" stroke-dasharray="6 12" stroke-linecap="round" opacity=".55"/><circle cx="60" cy="56" r="41" fill="none" stroke="#1c6b3a" stroke-width="2" opacity=".6"/><g fill="#1c6b3a"><ellipse cx="60" cy="20" rx="10" ry="5" transform="rotate(-16 60 20)"/><ellipse cx="87" cy="30" rx="10" ry="5" transform="rotate(34 87 30)"/><ellipse cx="95" cy="58" rx="10" ry="5" transform="rotate(78 95 58)"/><ellipse cx="87" cy="86" rx="10" ry="5" transform="rotate(128 87 86)"/><ellipse cx="33" cy="86" rx="10" ry="5" transform="rotate(-128 33 86)"/><ellipse cx="25" cy="58" rx="10" ry="5" transform="rotate(-78 25 58)"/><ellipse cx="33" cy="30" rx="10" ry="5" transform="rotate(-34 33 30)"/></g><g fill="#e33d4d" stroke="#a8283a" stroke-width="1.5"><circle cx="74" cy="24" r="4.5"/><circle cx="93" cy="45" r="4.5"/><circle cx="93" cy="73" r="4.5"/><circle cx="46" cy="24" r="4.5"/><circle cx="27" cy="45" r="4.5"/><circle cx="27" cy="73" r="4.5"/></g><path d="M60 82c-11 3-17 11-15 18 10 2 17-4 19-12Z" fill="#e33d4d" stroke="#a8283a" stroke-width="2" stroke-linejoin="round"/><path d="M60 82c11 3 17 11 15 18-10 2-17-4-19-12Z" fill="#e33d4d" stroke="#a8283a" stroke-width="2" stroke-linejoin="round"/><circle cx="60" cy="86" r="5" fill="#ffe06a" stroke="#a9740a" stroke-width="2"/></svg>'
+    },
+    'xmas-candycane': {
+      name: '캔디 케인', tier: 'R', x: 23, y: 4, w: 17, color: '#e33d4d',
+      svg: '<svg viewBox="0 0 100 130"><path d="M40 124V46c0-16 10-26 24-26s24 10 24 26v6" fill="none" stroke="#f8fbff" stroke-width="17" stroke-linecap="round"/><path d="M40 124V46c0-16 10-26 24-26s24 10 24 26v6" fill="none" stroke="#e33d4d" stroke-width="17" stroke-dasharray="9 12"/><path d="M40 124V46c0-16 10-26 24-26s24 10 24 26v6" fill="none" stroke="#a8283a" stroke-width="1.5" opacity=".45"/><path d="M28 120h30" stroke="#d5deef" stroke-width="7" stroke-linecap="round"/></svg>'
+    },
+    'xmas-rudolph': {
+      name: '루돌프 뿔', tier: 'SR', x: 0, y: -38, w: 52, color: '#e33d4d',
+      svg: '<svg viewBox="0 0 150 100"><g fill="none" stroke="#8f2130" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><path d="M54 98V58M54 74 32 52M54 62 46 34"/><path d="M96 98V58M96 74l22-22M96 62 104 34"/></g><g fill="none" stroke="#e33d4d" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><path d="M54 98V58M54 74 32 52M54 62 46 34"/><path d="M96 98V58M96 74l22-22M96 62 104 34"/></g><g fill="#ffe06a" stroke="#a9740a" stroke-width="2.5"><circle cx="31" cy="50" r="7"/><circle cx="46" cy="31" r="7"/><circle cx="119" cy="50" r="7"/><circle cx="104" cy="31" r="7"/></g><g fill="#fff2bb"><circle cx="31" cy="50" r="2.4"/><circle cx="46" cy="31" r="2.4"/><circle cx="119" cy="50" r="2.4"/><circle cx="104" cy="31" r="2.4"/></g></svg>'
+    },
+    'xmas-snowtiara': {
+      name: '눈꽃 티아라', tier: 'SSR', x: 0, y: -38, w: 46, color: '#c9f2ff',
+      svg: '<svg viewBox="0 0 150 92"><path d="M16 76C38 36 112 36 134 76" fill="none" stroke="#d9b34a" stroke-width="10" stroke-linecap="round"/><path d="M16 76C38 36 112 36 134 76" fill="none" stroke="#ffd35e" stroke-width="5" stroke-linecap="round"/><g stroke="#c9f2ff" stroke-width="4" stroke-linecap="round"><path d="M75 6V40M63 13l24 20M87 13l-24 20"/><path d="M40 30v22M31 36l18 10M49 36l-18 10"/><path d="M110 30v22M101 36l18 10M119 36l-18 10"/></g><g fill="#ffffff" stroke="#8fd8ff" stroke-width="2"><circle cx="75" cy="23" r="4.5"/><circle cx="40" cy="41" r="3.5"/><circle cx="110" cy="41" r="3.5"/></g><g fill="#f0fcff"><circle cx="75" cy="8" r="2.6"/><circle cx="40" cy="32" r="2.2"/><circle cx="110" cy="32" r="2.2"/></g></svg>'
+    },
+    'xmas-twinklecape': {
+      name: '트윙클 산타 망토', tier: 'SSR', x: 0, y: 16, w: 118, back: true, color: '#e33d4d',
+      svg: '<svg viewBox="0 0 200 200"><path d="M100 22c26 0 44 12 52 30-12 6-16 16-16 30 0 30 6 62 18 86-18 10-36 10-54 10s-36 0-54-10c12-24 18-56 18-86 0-14-4-24-16-30 8-18 26-30 52-30Z" fill="#d92b3d" stroke="#a8283a" stroke-width="4" stroke-linejoin="round"/><path d="M100 46c17 0 30 8 36 19-8 4-12 12-12 22 0 26 4 52 13 74-12 7-25 7-37 7s-25 0-37-7c9-22 13-48 13-74 0-10-4-18-12-22 6-11 19-19 36-19Z" fill="#ea4353" opacity=".6"/><path d="M48 44c14-10 38-14 52-14s38 4 52 14c-6 9-18 13-28 12 8 4 13 11 11 17-15 6-55 6-70 0-2-6 3-13 11-17-10 1-22-3-28-12Z" fill="#f8fbff" stroke="#d5deef" stroke-width="3" stroke-linejoin="round"/><g fill="#ffe06a"><path d="M70 96l4 12 12 4-12 4-4 12-4-12-12-4 12-4Z"/><path d="M132 118l3 9 9 3-9 3-3 9-3-9-9-3 9-3Z"/><path d="M104 152l3 7 7 3-7 3-3 7-3-7-7-3 7-3Z"/></g><g fill="#fff2bb"><circle cx="58" cy="132" r="3"/><circle cx="146" cy="150" r="2.6"/><circle cx="84" cy="176" r="2.6"/></g></svg>'
+    }
+  };
+  const ACC_XMAS_IDS = Object.keys(XMAS_ACC);
+  ACC_XMAS_IDS.forEach((id, i) => {
+    const a = XMAS_ACC[id];
+    ACC[id] = {
+      id: id, name: a.name, tier: a.tier, x: a.x, y: a.y, w: a.w,
+      back: !!a.back, color: a.color, xmas: true, order: 1000 + i, svg: a.svg
+    };
+  });
+  /** 크리스마스 5종 상점 가격 (코인) — 가챠와 함께 두 번째 획득 경로 */
+  const ACC_XMAS_SHOP = { R: 3000, SR: 9000, SSR: 24000 };
+  function accShopPrice(id) {
+    const a = ACC[id];
+    if (!a || !a.xmas) return 0;
+    return ACC_XMAS_SHOP[a.tier] || 5000;
+  }
+
   const ACC_BASE_IDS = ['crown', 'ribbon', 'shades', 'santa', 'flower', 'star', 'flame', 'halo', 'wings', 'rainbow'];
   const ACC_CANDY = { R: 2, SR: 5, SSR: 12 };        // 중복 → 강화 사탕(포켓몬 사탕)
   /* 10차 패치 — 안 쓰는(미장착) 액세서리를 되팔 때의 개당 코인 (아주 작은 금액) */
@@ -355,7 +400,7 @@
 
 
 
-  const ACC_IDS = ACC_BASE_IDS.concat(ACC_MONTHLY_IDS);
+  const ACC_IDS = ACC_BASE_IDS.concat(ACC_MONTHLY_IDS).concat(ACC_XMAS_IDS);
 
   /** 'YYYY-MM' (KST) 키 */
   function monthKeyAt(at) {
@@ -386,15 +431,16 @@
   function accWeeklyUnlocked(at) {
     return Math.min(ACC_MONTHLY_IDS.length, accWeeksElapsed(at) * ACC_PER_WEEK);
   }
-  /** 지금 사용할 수 있는 모든 액세서리 id — 기본 10 + 주간 해금분 */
+  /** 지금 사용할 수 있는 모든 액세서리 id — 기본 10 + 주간 해금분 + 크리스마스 5종 */
   function unlockedAccIds(at) {
     const n = accWeeklyUnlocked(at);
     const out = ACC_BASE_IDS.slice();
     for (let i = 0; i < n; i++) out.push(ACC_MONTHLY_IDS[i]);
-    return out;
+    return out.concat(ACC_XMAS_IDS);
   }
   function isAccUnlocked(id, at) {
     if (ACC_BASE_IDS.indexOf(id) >= 0) return true;
+    if (ACC_XMAS_IDS.indexOf(id) >= 0) return true;      // 20차 패치 — 크리스마스 5종은 항상 사용 가능
     const i = ACC_MONTHLY_IDS.indexOf(id);
     return i >= 0 && i < accWeeklyUnlocked(at);
   }
@@ -532,6 +578,8 @@
   const ACC_BASE_WEIGHT = { crown: 13, ribbon: 8, shades: 8, santa: 8, flower: 8, star: 11, flame: 11, halo: 11, wings: 14, rainbow: 14 };
   /** 매월 해금 액세서리의 가중치 — 수가 많아 조금 낮게 */
   const ACC_MONTH_WEIGHT = { R: 0.8, SR: 0.9, SSR: 1.0 };
+  /** 20차 패치 — 크리스마스 5종 가중치 (기본 10종보다 조금 낮게) */
+  const ACC_XMAS_WEIGHT = { R: 6, SR: 5, SSR: 4 };
   /** 이미 보유한 액세서리가 다시 나올 확률 배율 (대폭 하향) */
   const ACC_OWNED_WEIGHT = 0.15;
 
@@ -544,7 +592,8 @@
       if (!a || a.tier !== rarity) return;
       list.push({
         id: id, kind: 'acc', rarity: rarity,
-        weight: a.monthly ? (ACC_MONTH_WEIGHT[rarity] || 1) : (ACC_BASE_WEIGHT[id] || 8)
+        weight: a.xmas ? (ACC_XMAS_WEIGHT[rarity] || 4)
+          : a.monthly ? (ACC_MONTH_WEIGHT[rarity] || 1) : (ACC_BASE_WEIGHT[id] || 8)
       });
     });
     return list;
@@ -740,8 +789,8 @@
   global.Gacha = {
     RARITY, RARITY_RATE, RARITY_KEYS, PITY, PRICE, ORDER,
     EGGS, EGG_KINDS, EGG_RANK, EGG_MAX, eggKindOf, eggInfo, eggDur, eggArt,
-    ACC, ACC_IDS, ACC_BASE_IDS, ACC_MONTHLY_IDS, ACC_CANDY, ACC_SELL_PRICE, ACC_ADJ, ACC_UNLOCK_BASE, ACC_PER_WEEK, ACC_PER_MONTH,
-    ACC_BASE_WEIGHT, ACC_MONTH_WEIGHT, ACC_OWNED_WEIGHT,
+    ACC, ACC_IDS, ACC_BASE_IDS, ACC_MONTHLY_IDS, ACC_XMAS_IDS, ACC_CANDY, ACC_SELL_PRICE, ACC_ADJ, ACC_UNLOCK_BASE, ACC_PER_WEEK, ACC_PER_MONTH,
+    ACC_BASE_WEIGHT, ACC_MONTH_WEIGHT, ACC_XMAS_WEIGHT, ACC_OWNED_WEIGHT, ACC_XMAS_SHOP, accShopPrice,
     accInfo, accSvg, accOverlay, accHtml: accOverlay, accParts,
     normAccAdj, isAccAdjDefault,
     monthKeyAt, monthIndex, dayStartMs, accWeeksElapsed, accWeeklyUnlocked, unlockedAccIds,
