@@ -5356,7 +5356,7 @@
         <p><b>천장</b> — 30회째에는 반드시 SSR이 나오고 카운터가 0으로 돌아갑니다.</p>
         <p><b>액세서리 중복</b> — 이미 가진 액세서리가 또 나오면 강화 사탕(포켓몬 사탕)으로 자동 환원돼요. (R +2 · SR +5 · SSR +12)</p>
         <p><b>미보유 우선</b> — 이미 보유한 액세서리는 출현 가중치가 0.15배로 크게 낮아져, 새 액세서리가 훨씬 잘 나옵니다.</p>
-        <p><b>주간 해금</b> — 액세서리는 총 ${GX().ACC_IDS.length}종. 기본 10종 외 ${GX().ACC_MONTHLY_IDS.length}종은 <b>매주 5종씩</b> 자동으로 열립니다.</p>
+        <p><b>주간 해금</b> — 액세서리는 총 ${GX().ACC_IDS.length}종. 기본 10종 + 🎄 크리스마스 ${GX().ACC_XMAS_IDS.length}종은 바로 사용할 수 있고, 나머지 ${GX().ACC_MONTHLY_IDS.length}종은 <b>매주 5종씩</b> 자동으로 열립니다.</p>
         <p><b>알</b> — 알 보관함으로 들어가 부화장치에서 부화시킬 수 있어요.</p>
       </div>
       <button class="btn ghost wide" id="gxRateClose" style="margin-top:12px">확인</button>`;
