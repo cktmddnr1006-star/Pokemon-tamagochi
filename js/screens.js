@@ -4595,7 +4595,15 @@
      ====================================================================== */
   function rewardText(rw, plain) {
     if (!rw) return '';
-    const items = (rw.items || []).map((pair) => `${itemIcon(pair[0])} ${Data.itemName(pair[0])}×${pair[1]}`);
+    /* 20차 패치 — 같은 아이템이 여러 번 들어가도(예: 기본 사탕 + 마일스톤 사탕) 하나로 합쳐 보여 준다 */
+    const merged = [];
+    (rw.items || []).forEach((pair) => {
+      if (!pair) return;
+      const hit = merged.find(x => x[0] === pair[0]);
+      if (hit) hit[1] += pair[1] || 0;
+      else merged.push([pair[0], pair[1] || 0]);
+    });
+    const items = merged.map((pair) => `${itemIcon(pair[0])} ${Data.itemName(pair[0])}×${pair[1]}`);
     const extra = rw.tickets ? [`🎟️ 가챠 티켓×${rw.tickets}`] : [];
     return [`${plain ? '코인' : coin()} ${rw.coins}`, ...items, ...extra].join(' · ');
   }
