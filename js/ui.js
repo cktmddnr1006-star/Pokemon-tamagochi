@@ -892,13 +892,13 @@
       S().addExp(c, careGain(14));
       msg = '정말 재밌었어! 다음에 또 놀자!'; fx = 'note';
     } else if (id === 'wash') {
-      c.needs.clean = S().clamp(c.needs.clean + 34, 0, 100);
+      c.needs.clean = S().clamp(c.needs.clean + 50, 0, 100);
       c.needs.mood = S().clamp(c.needs.mood + 3, 0, 100);
       S().addExp(c, careGain(7));
       msg = '뽀득뽀득! 기분까지 상쾌해졌어.'; fx = 'bubble';
     } else if (id === 'clean') {
-      if (c.needs.clean >= 95) { toast('이미 깨끗해요'); return; }
-      c.needs.clean = S().clamp(c.needs.clean + 14, 0, 100);
+      if (c.needs.clean >= 100) { toast('이미 깨끗해요'); return; }
+      c.needs.clean = S().clamp(c.needs.clean + 50, 0, 100);
       c.needs.mood = S().clamp(c.needs.mood + 5, 0, 100);
       c.needs.love = S().clamp(c.needs.love + 2, 0, 100);
       S().addExp(c, careGain(6));

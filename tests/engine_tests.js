@@ -841,6 +841,24 @@
     S.normalizeCreatures();
     eq(enhM.enhance, 0, '옛 세이브 개체에 enhance 기본값 채움');
 
+    /* 21차(v1.0.27) — 이로치 중복도 같은 종 강화 재료로 쓸 수 있다 */
+    S.reset(); S.s = S.defaults();
+    const fodTarget = S.creature(25, { level: 50, shiny: false });
+    const fodShiny = S.creature(25, { level: 31, shiny: true });
+    const fodFav = S.creature(25, { level: 10, shiny: false, fav: true });
+    const fodSSS = S.creature(25, { level: 10, shiny: false, iv: [31, 31, 31, 31, 31, 31] });
+    S.s.partner = null;
+    S.s.box = [fodShiny, fodFav, fodSSS];
+    const fodList = S.enhanceFodderList(fodTarget);
+    ok(fodList.some(x => x.uid === fodShiny.uid), '이로치 중복이 강화 재료 후보에 포함');
+    ok(!fodList.some(x => x.uid === fodFav.uid), '즐겨찾기는 강화 재료에서 제외');
+    ok(!fodList.some(x => x.uid === fodSSS.uid), 'SSS는 강화 재료에서 제외');
+    S.s.partner = fodShiny;
+    ok(!S.enhanceFodderList(fodTarget).some(x => x.uid === fodShiny.uid), '파트너는 여전히 재료 제외');
+    /* 뒤 테스트가 쓰는 파트너(enhM)를 되돌려 둔다 */
+    S.s.partner = enhM;
+    S.s.box = [];
+
     /* ==================================================================
        21. 요일별 스페셜 이벤트
        ================================================================== */
@@ -2809,7 +2827,16 @@
     eq(S.itemCount('tssr-shiny-capsule'), 0, '캡슐 소모');
     ok(S.shinyDex().count >= shinyBefore + 1, '이로치 도감 등록', S.shinyDex().count);
     ok(!!S.s.dex.shiny[capsMon.id], '도감 shiny 맵 기록');
-    ok(!S.tssrUsable('tssr-shiny-capsule', capsMon).ok, '이미 이로치면 사용 불가');
+    ok(!S.tssrUsable('tssr-shiny-capsule', capsMon).ok, '캡슐이 없으면 사용 불가');
+    S.addItem('tssr-shiny-capsule', 1);
+    ok(S.tssrUsable('tssr-shiny-capsule', capsMon).ok, '21차 — 이미 이로치여도 사용 가능(일반 복귀)');
+    const backRes = S.useShinyCapsule(capsMon.uid);
+    ok(backRes.ok && capsMon.shiny === false && backRes.shiny === false, '21차 — 이로치 캡슐로 일반 복귀');
+    eq(S.itemCount('tssr-shiny-capsule'), 0, '복귀에도 캡슐 1개 소모');
+    ok(!!S.s.dex.shiny[capsMon.id], '일반으로 돌아가도 이로치 도감 기록은 유지');
+    S.addItem('tssr-shiny-capsule', 1);
+    const againRes = S.useShinyCapsule(capsMon.uid);
+    ok(againRes.ok && againRes.shiny === true && capsMon.shiny === true, '21차 — 다시 이로치로 전환');
     /* 초월 강화 코어 */
     S.reset(); S.s = S.defaults();
     const coreMon = S.creature(445, { level: 60 });
@@ -4406,11 +4433,12 @@
       const st18 = S.enhanceState(main18);
       eq(st18.cost.mons, 1, '10→11은 같은 종 1마리');
       eq(st18.cost.coins + st18.cost.candy + st18.cost.stardust, 0, '10→15 구간은 코인/사탕/모래 0');
-      eq(st18.haveMons, 5, '보호 대상(즐겨찾기·이로치·SSS)과 다른 종 제외');
+      eq(st18.haveMons, 6, '보호 대상(즐겨찾기·SSS)과 다른 종 제외 + 21차 이로치 포함');
       const r18 = S.enhanceMany(main18, 5);
       ok(r18.ok && r18.done === 5 && main18.enhance === 15, '10→15 5단계 강화', main18.enhance);
-      eq(S.s.box.filter(c => c.id === 25 && c.uid !== main18.uid).map(c => c.lv).sort((a, b) => a - b).join(','), '1,1,1', '낮은 레벨 5마리가 재료로 소모됨');
-      ok(S.s.box.some(c => c.uid === keepFav.uid) && S.s.box.some(c => c.uid === keepShiny.uid) && S.s.box.some(c => c.uid === keepSSS.uid), '즐겨찾기·이로치·SSS 보존');
+      eq(S.s.box.filter(c => c.id === 25 && c.uid !== main18.uid).map(c => c.lv).sort((a, b) => a - b).join(','), '1,1,70', '낮은 레벨 5마리(이로치 포함)가 재료로 소모됨');
+      ok(S.s.box.some(c => c.uid === keepFav.uid) && S.s.box.some(c => c.uid === keepSSS.uid), '즐겨찾기·SSS 보존');
+      ok(!S.s.box.some(c => c.uid === keepShiny.uid), '21차 — 이로치는 재료로 소모됨');
       ok(S.s.box.some(c => c.uid === other.uid), '다른 종 보존');
       /* 15→20 — 같은 종 3마리 + 사탕 500 + 별의모래 10,000 */
       for (let i = 0; i < 3; i++) S.s.box.push(S.creature(25, { level: 10, shiny: false, iv: [8, 8, 8, 8, 8, 8] }));

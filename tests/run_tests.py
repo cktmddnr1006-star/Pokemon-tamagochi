@@ -1183,7 +1183,7 @@ def main():
                  "candy: 1250", "stardust: 25000"]:
         if need not in ct18:
             p18_bad.append("content.js ENHANCE " + need + " 누락")
-    for need in ["enhanceFodderList", "enhancePlan", "레벨 낮은 순", "x.fav || x.shiny", "g === 'SSS'"]:
+    for need in ["enhanceFodderList", "enhancePlan", "레벨 낮은 순", "if (x.fav) return;", "g === 'SSS'"]:
         if need not in st18:
             p18_bad.append("state.js 강화 재료 " + need + " 누락")
     for need in ["최대 +140%", "haveMons", "같은 종", "보유 중복"]:
@@ -1193,13 +1193,13 @@ def main():
     for need in ["NET_FIRST_RE", "networkFirst", "cache: 'no-store'", "AbortController"]:
         if need not in sw18:
             p18_bad.append("sw.js Network-First " + need + " 누락")
-    if "const VERSION = 'v1.0.26'" not in sw18:
-        p18_bad.append("sw.js VERSION v1.0.26 아님")
+    if "const VERSION = 'v1.0.27'" not in sw18:
+        p18_bad.append("sw.js VERSION v1.0.27 아님")
     if "updateViaCache: 'none'" not in app18 or "reg.update()" not in app18:
         p18_bad.append("app.js SW 즉시 업데이트 누락")
     # (6) 버전 · 문서
-    if CURV != "v1.0.26":
-        p18_bad.append("현재 버전이 v1.0.26 아님 (%s)" % CURV)
+    if CURV != "v1.0.27":
+        p18_bad.append("현재 버전이 v1.0.27 아님 (%s)" % CURV)
     if html12.count("?v=" + CURN) < 12:
         p18_bad.append("index.html ?v=%s 링크 부족" % CURN)
     if "19차 패치 (v1.0.25)" not in readme18:
@@ -1319,6 +1319,57 @@ def main():
     print("  20차 항목:", "모두 확인" if not p20_bad else "문제 " + ", ".join(p20_bad))
     if p20_bad:
         missing.append("20차 정적 검사")
+
+    # ---- 21차 패치 정적 검사 (전투 후 부화 안내 제거 · 이로치 재료 · 이로치 캡슐 복귀 · 씻기/청소 +50) ----
+    print("[21차 패치 정적 검사]")
+    p21_bad = []
+    scr21 = read("js/screens.js")
+    st21 = read("js/state.js")
+    ui21 = read("js/ui.js")
+    dt21 = read("js/data.js")
+    # (1) 전투 후 부화 시간 단축 토스트는 사라지고 기능만 남는다
+    b21 = scr21[scr21.find("function eggBoostOnWin()"):]
+    b21 = b21[:b21.find("\n  }")]
+    if "boostEggs()" not in b21 or "toast(" in b21:
+        p21_bad.append("eggBoostOnWin — 알 단축만 하고 토스트 없이 동작해야 함")
+    if "승리 보너스! 부화 시간 단축" in scr21:
+        p21_bad.append("screens.js 승리 보너스 부화 토스트 잔여")
+    # (2) 이로치도 강화 재료
+    if "x.fav || x.shiny" in st21:
+        p21_bad.append("state.js 강화 재료에서 이로치 제외가 남음")
+    if "if (x.fav) return;" not in st21:
+        p21_bad.append("state.js 강화 재료 즐겨찾기 보호 누락")
+    if "즐겨찾기·이로치·SSS는 재료로 쓰지 않습니다" in scr21:
+        p21_bad.append("screens.js 강화 안내에 이로치 제외 문구 잔여")
+    # (3) 이로치 캡슐 토글
+    if "c.shiny = !was;" not in st21 or "shiny: !!c.shiny" not in st21:
+        p21_bad.append("state.js 이로치 캡슐 토글/반환값 누락")
+    if "'이미 이로치'" in st21:
+        p21_bad.append("state.js 이로치 사용 불가 잔여")
+    if scr21.count("res.shiny ? ") < 2:
+        p21_bad.append("screens.js 캡슐 결과 토스트 분기 부족")
+    if "일반 모습으로 되돌린다" not in dt21:
+        p21_bad.append("data.js 이로치 캡슐 설명 미갱신")
+    # (4) 씻기기·청소 한 번에 +50 · 청소는 100에서만 막음
+    if ui21.count("c.needs.clean = S().clamp(c.needs.clean + 50, 0, 100);") < 2:
+        p21_bad.append("ui.js 씻기/청소 +50 누락")
+    if "c.needs.clean + 34" in ui21 or "c.needs.clean + 14" in ui21:
+        p21_bad.append("ui.js 예전 씻기/청소 수치 잔여")
+    if "if (c.needs.clean >= 100) { toast('이미 깨끗해요'); return; }" not in ui21:
+        p21_bad.append("ui.js 청소 상한 100 조정 누락")
+    # (5) 버전 · 문서
+    if f"const VERSION = '{CURV}'" not in read("sw.js"):
+        p21_bad.append("sw.js VERSION %s 아님" % CURV)
+    if html12.count("?v=" + CURN) < 12:
+        p21_bad.append("index.html ?v=%s 링크 부족" % CURN)
+    if "21차 패치 (v1.0.27)" not in read("README.md"):
+        p21_bad.append("README.md 21차 패치 설명 누락")
+    g21 = read("사용법_Mac.md")
+    if "21차 패치" not in g21 or "v1.0.27" not in g21:
+        p21_bad.append("사용법_Mac.md 21차 패치 안내 누락")
+    print("  21차 항목:", "모두 확인" if not p21_bad else "문제 " + ", ".join(p21_bad))
+    if p21_bad:
+        missing.append("21차 정적 검사")
 
     # ---- 7차 패치: 절전 모드 수면 이미지 (스타팅 27 + 피카추·이부이 = 29종, 1장 = 1마리) ----
     import hashlib

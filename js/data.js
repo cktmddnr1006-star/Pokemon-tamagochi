@@ -232,7 +232,7 @@
     },
     'tssr-shiny-capsule': {
       name: '이로치 캡슐', icon: '💠', target: 'creature',
-      desc: '일반 포켓몬 1마리를 이로치(✦)로 바꾸고 이로치 도감에도 등록한다',
+      desc: '일반 포켓몬은 이로치(✦)로 바꾸고(도감 등록), 이로치 포켓몬은 일반 모습으로 되돌린다',
       effect: 'shiny-convert'
     },
     'tssr-enhance-core': {

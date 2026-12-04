@@ -3727,7 +3727,7 @@
           const info = S().tssrInfo(id);
           if (!info) return;
           const ok = await global.UI.confirmBox(
-            `${m.name}에게 ${info.name}을(를) 쓸까요?\n${info.desc}\n(보유 ${S().itemCount(id)}개 · 되돌릴 수 없습니다)`, '사용');
+            `${m.name}에게 ${info.name}을(를) 쓸까요?\n${info.desc}\n(보유 ${S().itemCount(id)}개${id === 'tssr-shiny-capsule' ? '' : ' · 되돌릴 수 없습니다'})`, '사용');
           if (!ok) return;
           const res = id === 'tssr-crown' ? S().useTssrCrown(c.uid)
             : id === 'tssr-shiny-capsule' ? S().useShinyCapsule(c.uid)
@@ -3735,7 +3735,7 @@
           if (!res.ok) return toast(res.msg || '사용하지 못했어요', 'warn');
           if (global.SFX) { if (id === 'tssr-enhance-core') global.SFX.enhance(); else global.SFX.chime(); }
           const msg = id === 'tssr-crown' ? `${res.name}의 개체값이 전부 31이 되었어요! (총합 186)`
-            : id === 'tssr-shiny-capsule' ? `${res.name}이(가) 이로치가 되었어요! ✦`
+            : id === 'tssr-shiny-capsule' ? (res.shiny ? `${res.name}이(가) 이로치가 되었어요! ✦` : `${res.name}이(가) 일반 모습으로 돌아왔어요`)
             : `${res.name} ★+${res.from} → ★+${res.to} 강화!`;
           toast(`✨ ${msg}`, 'good', 3200);
           global.UI.syncHud();
@@ -3936,7 +3936,7 @@
             `${m.name}을(를) ★+${plan.start} → ★+${plan.toLevel} 까지 ${plan.steps}단계 강화할까요?\n` +
             `비용: ${plan.cost.coins}코인 · 🍬 ${plan.cost.candy} · ✨ ${plan.cost.stardust}${monLine}\n` +
             `능력치가 영구히 +${plan.toLevel * 4}%가 됩니다.` +
-            (plan.cost.mons ? `\n(본인·파트너·즐겨찾기·이로치·SSS는 재료로 쓰지 않습니다)` : ''), '강화');
+            (plan.cost.mons ? `\n(본인·파트너·즐겨찾기·SSS는 재료로 쓰지 않습니다. 이로치 중복은 재료로 쓸 수 있습니다)` : ''), '강화');
           if (!ok) return;
           const res = S().enhanceMany(c, plan.steps);
           if (!res.ok) return toast(res.msg, 'warn');
@@ -4122,7 +4122,7 @@
           if (!res.ok) return toast(res.msg || '사용하지 못했어요', 'warn');
           if (global.SFX) { if (id === 'tssr-enhance-core') global.SFX.enhance(); else global.SFX.chime(); }
           const msg = id === 'tssr-crown' ? `${res.name}의 개체값이 전부 31이 되었어요! (총합 186)`
-            : id === 'tssr-shiny-capsule' ? `${res.name}이(가) 이로치가 되었어요! ✦`
+            : id === 'tssr-shiny-capsule' ? (res.shiny ? `${res.name}이(가) 이로치가 되었어요! ✦` : `${res.name}이(가) 일반 모습으로 돌아왔어요`)
             : `${res.name} ★+${res.from} → ★+${res.to} 강화!`;
           toast(`✨ ${msg}`, 'good', 3200);
           global.UI.closeModal();
@@ -4749,13 +4749,10 @@
      ====================================================================== */
   const GX = () => global.Gacha;
 
-  /** 배틀 1승 → 부화 중인 알 남은 시간 1~2분 단축 */
+  /** 배틀 1승 → 부화 중인 알 남은 시간 1~2분 단축 (21차 — 안내 토스트는 띄우지 않는다) */
   function eggBoostOnWin() {
     try {
-      const got = S().boostEggs();
-      if (!got || !got.length) return;
-      const txt = got.map(g => `${GX().EGGS[g.kind].name} -${g.minutes}분`).join(' · ');
-      toast(`🥚 승리 보너스! 부화 시간 단축 — ${txt}`, 'good', 2600);
+      S().boostEggs();
     } catch (e) { /* 무시 */ }
   }
 

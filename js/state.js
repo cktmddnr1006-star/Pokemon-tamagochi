@@ -1617,8 +1617,9 @@
     },
 
     /* ---- ★강화 (18차 패치 — 상한 ★35 · 10단계부터 같은 포켓몬 재료) ---- */
-    /** 같은 종 강화 재료 후보 — 본인·파트너·즐겨찾기·이로치·SSS 는 절대 쓰지 않는다.
-        일반 중복만 레벨 낮은 순 → 개체값 낮은 순으로 돌려준다. */
+    /** 같은 종 강화 재료 후보 — 본인·파트너·즐겨찾기·SSS 는 절대 쓰지 않는다.
+        21차(v1.0.27) — 이로치 중복도 재료로 쓸 수 있다.
+        레벨 낮은 순 → 개체값 낮은 순으로 돌려준다. */
     enhanceFodderList(c) {
       if (!c) return [];
       const partnerUid = this.s.partner && this.s.partner.uid;
@@ -1626,7 +1627,7 @@
       (this.s.box || []).forEach((x) => {
         if (!x || x.uid === c.uid || x.id !== c.id) return;
         if (partnerUid && x.uid === partnerUid) return;
-        if (x.fav || x.shiny) return;
+        if (x.fav) return;
         if (this.grade(x.iv).g === 'SSS') return;
         out.push(x);
       });
@@ -1986,7 +1987,8 @@
       if (info.effect === 'iv-max') {
         return (c.iv || []).every(v => v >= 31) ? { ok: false, why: '이미 모든 IV 31' } : { ok: true, why: '' };
       }
-      if (info.effect === 'shiny-convert') return c.shiny ? { ok: false, why: '이미 이로치' } : { ok: true, why: '' };
+      /* 21차(v1.0.27) — 이로치에게 쓰면 일반으로 되돌린다 */
+      if (info.effect === 'shiny-convert') return { ok: true, why: '' };
       if (info.effect === 'enhance-3') return ((c.enhance || 0) >= 35) ? { ok: false, why: '이미 ★+35' } : { ok: true, why: '' };
       return { ok: true, why: '' };
     },
@@ -2000,17 +2002,17 @@
       this.save();
       return { ok: true, name: Data.name(c.id), total: 186 };
     },
-    /** 이로치 캡슐 — 이로치로 변환 + 이로치 도감 등록 */
+    /** 이로치 캡슐 — 일반 → 이로치(도감 등록) / 이로치 → 일반으로 전환 */
     useShinyCapsule(uid) {
       const c = this.findCreature(uid);
       const can = this.tssrUsable('tssr-shiny-capsule', c);
       if (!can.ok) return { ok: false, msg: can.why };
       this.consume('tssr-shiny-capsule', 1);
       const was = !!c.shiny;
-      c.shiny = true;
-      if (!was) this.noteShiny(c.id);
+      c.shiny = !was;                 // 21차(v1.0.27) — 토글
+      if (c.shiny) this.noteShiny(c.id);
       this.save();
-      return { ok: true, name: Data.name(c.id), already: was };
+      return { ok: true, name: Data.name(c.id), shiny: !!c.shiny, was: was, already: was };
     },
     /** 초월 강화 코어 — 재료 없이 ★강화 +3단계 (최대 ★+35) */
     useEnhanceCore(uid) {
