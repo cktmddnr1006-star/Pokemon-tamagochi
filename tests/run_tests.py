@@ -1193,13 +1193,13 @@ def main():
     for need in ["NET_FIRST_RE", "networkFirst", "cache: 'no-store'", "AbortController"]:
         if need not in sw18:
             p18_bad.append("sw.js Network-First " + need + " 누락")
-    if "const VERSION = 'v1.0.27'" not in sw18:
-        p18_bad.append("sw.js VERSION v1.0.27 아님")
+    if "const VERSION = 'v1.0.28'" not in sw18:
+        p18_bad.append("sw.js VERSION v1.0.28 아님")
     if "updateViaCache: 'none'" not in app18 or "reg.update()" not in app18:
         p18_bad.append("app.js SW 즉시 업데이트 누락")
     # (6) 버전 · 문서
-    if CURV != "v1.0.27":
-        p18_bad.append("현재 버전이 v1.0.27 아님 (%s)" % CURV)
+    if CURV != "v1.0.28":
+        p18_bad.append("현재 버전이 v1.0.28 아님 (%s)" % CURV)
     if html12.count("?v=" + CURN) < 12:
         p18_bad.append("index.html ?v=%s 링크 부족" % CURN)
     if "19차 패치 (v1.0.25)" not in readme18:
@@ -1370,6 +1370,54 @@ def main():
     print("  21차 항목:", "모두 확인" if not p21_bad else "문제 " + ", ".join(p21_bad))
     if p21_bad:
         missing.append("21차 정적 검사")
+
+    # ---- 22차 패치 정적 검사 (TSSR 이로치 캡슐 확률 하향 · 결과창 파티 회복 버튼 제거 · TSSR 재뽑기) ----
+    print("\n[22차 패치 정적 검사]")
+    p22_bad = []
+    gc22 = read("js/gacha.js")
+    scr22 = read("js/screens.js")
+    # (1) TSSR 이로치 캡슐 weight 5 (TSSR 내 약 17.24%)
+    pool22 = gc22.split("const POOL_ITEMS")[1].split("const ACC_BASE_WEIGHT")[0]
+    if "{ id: 'tssr-shiny-capsule', kind: 'item', rarity: 'TSSR', weight: 5, n: 1 }" not in pool22:
+        p22_bad.append("gacha.js 이로치 캡슐 weight 5 누락")
+    w22 = {}
+    for m in re.finditer(r"id: '([^']+)',\s*kind: '[^']+',\s*rarity: 'TSSR',\s*weight: (\d+)", pool22):
+        w22[m.group(1)] = int(m.group(2))
+    if w22.get('egg-mythic') != 14 or w22.get('tssr-crown') != 10 or w22.get('tssr-shiny-capsule') != 5:
+        p22_bad.append("gacha.js TSSR 가중치 14/10/5 아님: " + str(w22))
+    tot22 = sum(w22.values()) or 1
+    if abs(w22.get('tssr-shiny-capsule', 0) / tot22 * 100 - 17.24) > 0.05:
+        p22_bad.append("가챠 TSSR 내 이로치 캡슐 비율 17.24% 아님 (%.2f%%)" % (w22.get('tssr-shiny-capsule', 0) / tot22 * 100))
+    # (2) 결과 화면 파티 전체 회복 버튼 제거
+    heal_fn = re.search(r"function healButton\(\) \{(.*?)\n  \}", scr22, re.S)
+    if not heal_fn or "return [];" not in heal_fn.group(1):
+        p22_bad.append("screens.js healButton 빈 배열 반환 아님")
+    if "return [{ label: '파티 전체 회복 (포켓몬센터)'" in scr22:
+        p22_bad.append("screens.js 파티 전체 회복 버튼 생성 잔여")
+    if "'파티 전체 회복 (포켓몬센터)'" in scr22:
+        p22_bad.append("screens.js 결과창 파티 전체 회복 버튼 잔여")
+    # (3) TSSR 자동 100연차 종료 화면 '바로 다시 뽑기'
+    if "async function tssrChaseFlow(opts)" not in scr22 or "opts.skipConfirm" not in scr22:
+        p22_bad.append("screens.js tssrChaseFlow opts.skipConfirm 누락")
+    if "if (!skipConfirm) {" not in scr22:
+        p22_bad.append("screens.js 확인창 건너뛰기 분기 누락")
+    if 'id="tcAgain"' not in scr22 or "바로 다시 뽑기" not in scr22:
+        p22_bad.append("screens.js tcAgain 버튼 누락")
+    if "tssrChaseFlow({ skipConfirm: true })" not in scr22:
+        p22_bad.append("screens.js 재뽑기 호출 누락")
+    # (4) 버전 · 문서
+    if f"const VERSION = '{CURV}'" not in read("sw.js"):
+        p22_bad.append("sw.js VERSION %s 아님" % CURV)
+    if html12.count("?v=" + CURN) < 12:
+        p22_bad.append("index.html ?v=%s 링크 부족" % CURN)
+    if "22차 패치 (v1.0.28)" not in read("README.md"):
+        p22_bad.append("README.md 22차 패치 설명 누락")
+    g22 = read("사용법_Mac.md")
+    if "22차 패치" not in g22 or "v1.0.28" not in g22:
+        p22_bad.append("사용법_Mac.md 22차 패치 안내 누락")
+    print("  22차 항목:", "모두 확인" if not p22_bad else "문제 " + ", ".join(p22_bad))
+    if p22_bad:
+        missing.append("22차 정적 검사")
 
     # ---- 7차 패치: 절전 모드 수면 이미지 (스타팅 27 + 피카추·이부이 = 29종, 1장 = 1마리) ----
     import hashlib

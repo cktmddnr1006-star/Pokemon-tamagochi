@@ -571,7 +571,7 @@
     /* ---- TSSR (0.05%) — 18차 패치: 신화의 알 · 대단한 특훈 왕관 · 이로치 캡슐 3종 ---- */
     { id: 'egg-mythic',         kind: 'egg',  rarity: 'TSSR', weight: 14 },
     { id: 'tssr-crown',         kind: 'item', rarity: 'TSSR', weight: 10, n: 1 },
-    { id: 'tssr-shiny-capsule', kind: 'item', rarity: 'TSSR', weight: 10, n: 1 }
+    { id: 'tssr-shiny-capsule', kind: 'item', rarity: 'TSSR', weight: 5, n: 1 }
   ];
 
   /** 기본 10종 액세서리의 가중치 (3차 패치와 동일) */

@@ -258,9 +258,10 @@
     }, 1000);
   }
 
+  /* 22차 패치(v1.0.28) — 전투·포기·포획 결과 화면에서 '파티 전체 회복' 버튼 제거.
+     회복 기능 자체는 홈·파티 탭의 포켓몬센터에서 그대로 쓸 수 있다. */
   function healButton() {
-    if (!anyTired()) return [];
-    return [{ label: '파티 전체 회복 (포켓몬센터)', onClick: (el) => healPartyFromResult(el) }];
+    return [];
   }
 
   /** 결과 화면이 뜬 뒤 곧바로 다음 배틀을 이어가는 타이머 (사용자가 중지했으면 멈춤) */
@@ -2228,13 +2229,6 @@
       } else {
         finishRaid(b, ctx, null, render);
       }
-      if (anyTired()) {
-        const heal = document.createElement('button');
-        heal.className = 'btn ghost wide';
-        heal.textContent = '파티 전체 회복 (포켓몬센터)';
-        heal.onclick = () => healPartyFromResult(heal);
-        acts.appendChild(heal);
-      }
     };
     layer.appendChild(wrap);
     render('');
@@ -2348,13 +2342,6 @@
         b2.textContent = '확인';
         b2.onclick = () => { global.BattleView.close(); Screens.raid(); };
         acts.appendChild(b1); acts.appendChild(b2);
-        if (anyTired()) {
-          const bh = document.createElement('button');
-          bh.className = 'btn ghost wide';
-          bh.textContent = '파티 전체 회복 (포켓몬센터)';
-          bh.onclick = () => healPartyFromResult(bh);
-          acts.appendChild(bh);
-        }
       }
       return;
     }
@@ -2369,13 +2356,6 @@
         <div class="rc-actions" id="raidActs"><button class="btn primary wide" id="raidBack">확인</button></div>
       </div>`;
       wrap.querySelector('#raidBack').onclick = () => { global.BattleView.close(); Screens.raid(); };
-      if (anyTired()) {
-        const bh = document.createElement('button');
-        bh.className = 'btn ghost wide';
-        bh.textContent = '파티 전체 회복 (포켓몬센터)';
-        bh.onclick = () => healPartyFromResult(bh);
-        wrap.querySelector('#raidActs').appendChild(bh);
-      }
     }
     S().save();
   }
@@ -4912,8 +4892,9 @@
        · TSSR이 나오거나 코인·티켓이 바닥나거나 [중지]를 누르면 바로 멈춘다.
        · 실제 뽑기는 State.pullGacha(100) 그대로 — 결과 지급·천장·퀘스트가 동일하다.
      ====================================================================== */
-  async function tssrChaseFlow() {
+  async function tssrChaseFlow(opts) {
     const G = GX();
+    const skipConfirm = !!(opts && opts.skipConfirm);   // 22차 패치(v1.0.28) — '바로 다시 뽑기'는 확인창 없이 진행
     const cost = S().gachaCost(100);
     const can = S().canPull(100);
     if (!can.ok) {
@@ -4922,13 +4903,15 @@
     /* 100연차 1회에 TSSR이 하나라도 나올 확률 1-(1-p)^100 ≈ 4.9% → 평균 약 20회 */
     const pOne = 1 - Math.pow(1 - G.RARITY_RATE.TSSR, 100);
     const expRuns = Math.max(1, Math.round(1 / pOne));
-    const ok = await global.UI.confirmBox(
-      `TSSR이 나올 때까지 100연차를 자동으로 반복합니다.\n\n` +
-      `· 1회 ${cost.coins.toLocaleString('ko-KR')}코인 (또는 가챠 티켓 100장)\n` +
-      `· TSSR이 1개라도 나오면 즉시 멈춥니다\n` +
-      `· 평균 약 ${expRuns}회(약 ${(expRuns * cost.coins).toLocaleString('ko-KR')}코인)지만 운에 따라 더 들 수 있어요\n` +
-      `· 코인·티켓이 부족해지면 자동으로 멈춥니다\n\n진행 중에도 [중지] 버튼으로 바로 멈출 수 있어요.`, 'TSSR 자동 100연차');
-    if (!ok) return;
+    if (!skipConfirm) {
+      const ok = await global.UI.confirmBox(
+        `TSSR이 나올 때까지 100연차를 자동으로 반복합니다.\n\n` +
+        `· 1회 ${cost.coins.toLocaleString('ko-KR')}코인 (또는 가챠 티켓 100장)\n` +
+        `· TSSR이 1개라도 나오면 즉시 멈춥니다\n` +
+        `· 평균 약 ${expRuns}회(약 ${(expRuns * cost.coins).toLocaleString('ko-KR')}코인)지만 운에 따라 더 들 수 있어요\n` +
+        `· 코인·티켓이 부족해지면 자동으로 멈춥니다\n\n진행 중에도 [중지] 버튼으로 바로 멈출 수 있어요.`, 'TSSR 자동 100연차');
+      if (!ok) return;
+    }
 
     const st = { runs: 0, pulls: 0, coins: 0, tickets: 0, tssr: [], ssr: [], sr: [], found: false, stopped: false };
     const layer = document.createElement('div');
@@ -5023,12 +5006,21 @@
       ${sumHtml}
       <div class="gx-grid hundred">${cards || '<p class="sheet-sub" style="margin:10px">이번에는 SR 이상이 나오지 않았어요.</p>'}</div>
       <div class="gx-actions">
-        <button class="btn primary" id="tcOk">확인</button>
+        <button class="btn ghost" id="tcOk">확인</button>
+        <button class="btn primary" id="tcAgain">바로 다시 뽑기</button>
       </div>
       <p class="gx-again-note">${stopWhy} · 소모 ${spentTxt}</p>
     </div>`;
     const okBtn = layer.querySelector('#tcOk');
     if (okBtn) okBtn.onclick = close;
+    /* 22차 패치(v1.0.28) — 결과 화면에서 확인 팝업 없이 곧바로 다시 자동 100연차 */
+    const againBtn = layer.querySelector('#tcAgain');
+    if (againBtn) againBtn.onclick = () => {
+      layer.remove();
+      global.UI.syncHud(); global.UI.refreshHome();
+      Screens.gacha();
+      tssrChaseFlow({ skipConfirm: true });
+    };
     layer.onclick = (e) => { if (e.target === layer) close(); };
     return st;
   }
